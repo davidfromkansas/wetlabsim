@@ -523,6 +523,7 @@ const G = {data: null, open_: '', err: {}, busy: '', gerr: '', saveT: null, cg: 
 const PROV_INFO = {
   openai: {what: 'GPT models, run through Codex', where: '<a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com</a>. Paid per use from your OpenAI account.'},
   anthropic: {what: 'Claude models, run through Claude Code', where: '<a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. Paid per use from your Anthropic account.'},
+  google: {what: 'Gemini models, run through Antigravity', where: '<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>. Paid per use from your Google account.'},
   cognition: {what: 'SWE models, run through Devin', where: 'Devin\'s settings, under Service users (the key starts with cog_).'},
   typesafe: {what: 'Jev, TypeSafe\'s decision model', where: 'your TypeSafe account.'},
 };

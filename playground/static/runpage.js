@@ -142,7 +142,7 @@ const KIND = {
 };
 const FILTERS = [['all', 'All'], ['said', 'Said'], ['thought', 'Thought'], ['code', 'Ran code'], ['looked', 'Looked'], ['errors', 'Problems']];
 const OUTCOME = {finished: 'Succeeded', time_limit: 'Hit the time limit', stopped: 'Stopped', error: 'Error', agent_error: 'Error'};
-const TOOL_NAME = {devin: 'Devin', codex: 'Codex', claude: 'Claude Code'};
+const TOOL_NAME = {devin: 'Devin', codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity'};
 
 document.body.insertAdjacentHTML('beforeend', '<div id="rpage" role="dialog" aria-modal="true" aria-label="Run results"></div>');
 const root = $('rpage');

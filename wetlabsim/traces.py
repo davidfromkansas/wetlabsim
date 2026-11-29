@@ -92,7 +92,7 @@ class Parser:
                 steps.append(Step(t, "says", f"Stopped: {e.get('text', '')}"))
             elif kind == "done":
                 steps.append(Step(t, "says", e.get("text") or f"Jev says the task is done (after {e.get('steps')} steps)."))
-        # ---- Devin through ACP (devin_acp.py)
+        # ---- Devin or Antigravity through ACP (devin_acp.py)
         elif typ == "_devin_acp":
             kind = e.get("kind")
             if kind in ("thinks", "says") and e.get("text", "").strip():
@@ -213,11 +213,12 @@ def _generic_tool(name: str, args: dict) -> Step:
         return Step(0, "tool", "reads the robot state")
     if n.endswith("emergency_stop"):
         return Step(0, "tool", "EMERGENCY STOP")
-    if "command" in args or "cmd" in args:
-        return Step(0, "runs", str(args.get("command") or args.get("cmd")))
-    path = args.get("file_path") or args.get("path") or ""
-    if "content" in args or "new_string" in args or "write" in n or "edit" in n:
-        return Step(0, "writes", f"{_short_path(path)}\n{args.get('content') or args.get('new_string') or ''}")
+    if "command" in args or "cmd" in args or "CommandLine" in args:    # (CommandLine: Antigravity)
+        return Step(0, "runs", str(args.get("command") or args.get("cmd") or args.get("CommandLine")))
+    path = args.get("file_path") or args.get("path") or args.get("Path") or ""
+    if "content" in args or "new_string" in args or "Content" in args or "write" in n or "edit" in n:
+        body = args.get("content") or args.get("new_string") or args.get("Content") or args.get("Replacement") or ""
+        return Step(0, "writes", f"{_short_path(path)}\n{body}")
     if "read" in n and path:
         f = _short_path(path)
         return Step(0, "looks", f"saved image {f}") if f.lower().endswith((".png", ".jpg", ".jpeg")) \
@@ -277,6 +278,7 @@ def load_run(run_dir) -> list[Step]:
 
 # ------------------------------------------------------------------ run info
 AGENTS = {"claude": ("Claude Code", "Anthropic"), "codex": ("Codex", "OpenAI"), "devin": ("Devin", "Cognition"),
+          "antigravity": ("Antigravity", "Google"),
           "jev": ("TypeSafe API", "TypeSafe")}
 
 

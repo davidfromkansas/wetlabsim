@@ -1,7 +1,9 @@
-"""The model proxy: how an agent in a sandbox reaches Anthropic or OpenAI without ever holding the key.
+"""The model proxy: how an agent in a sandbox reaches Anthropic, OpenAI or Google without ever holding the key.
 
 The agent's CLI is pointed here (Claude Code: ANTHROPIC_BASE_URL; Codex: OPENAI_BASE_URL, at
-/openai/v1) with its run token where an API key would go. A request with a live run token is
+/openai/v1; Antigravity: GOOGLE_GEMINI_BASE_URL, at /gemini) with its run token where an API key
+would go. Gemini calls that turn on Google Search or reading web pages are refused: a run gets
+no web, as with Claude Code. A request with a live run token is
 forwarded to the company with the real key: the lab owner's own key for that run (KEYS, set when
 the run starts), else this process's ANTHROPIC_API_KEY. Anything else is refused. Responses,
 streamed or not, are passed back as they arrive. Tokens and the dollars they cost are counted per
@@ -17,12 +19,14 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from wetlabsim import robot_api as RA
+from wetlabsim.devin_acp import GEMINI_HOST, web_tools_in
 from wetlabsim.prices import ANTHROPIC_PRICES, anthropic_cost
 
 UPSTREAM = "api.anthropic.com"
 OPENAI_UPSTREAM = "api.openai.com"
 OPENAI_PREFIX = "/openai"           # Codex's base URL is <proxy>/openai/v1
-# The owner's own keys, per run token: {token: {"anthropic": key} or {"openai": key}}.
+GEMINI_PREFIX = "/gemini"           # Antigravity's base URL is <proxy>/gemini
+# The owner's own keys, per run token: {token: {"anthropic": key}, {"openai": key} or {"google": key}}.
 KEYS: dict[str, dict[str, str]] = {}
 BUDGET_USD = float(os.environ.get("WETLAB_RUN_BUDGET_USD", "3"))
 PRICES = ANTHROPIC_PRICES      # dollars per million tokens, by model family (wetlabsim/prices.py)
@@ -56,27 +60,38 @@ class ProxyHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _forward(self, method):
-        tok = self.headers.get("x-api-key") or RA.token_from(self.headers)
+        tok = self.headers.get("x-api-key") or self.headers.get("x-goog-api-key") or RA.token_from(self.headers)
         if RA.TOKENS.lookup(tok) is None:
             return self._deny(401, "this endpoint takes a live run token")
         openai = self.path.startswith(OPENAI_PREFIX + "/")
+        gemini = self.path.startswith(GEMINI_PREFIX + "/")
         own = KEYS.get(tok) or {}
-        key = own.get("openai") if openai else (own.get("anthropic") or os.environ.get("ANTHROPIC_API_KEY", ""))
+        if gemini:
+            key, company = own.get("google"), "Google"
+        elif openai:
+            key, company = own.get("openai"), "OpenAI"
+        else:
+            key, company = own.get("anthropic") or os.environ.get("ANTHROPIC_API_KEY", ""), "Anthropic"
         if not key:
-            return self._deny(503, f"no {'OpenAI' if openai else 'Anthropic'} key for this run")
+            return self._deny(503, f"no {company} key for this run")
         if not own and spent(tok) >= BUDGET_USD:
             return self._deny(429, f"this run has used its ${BUDGET_USD:.2f} model budget")
-        path = self.path[len(OPENAI_PREFIX):] if openai else self.path
+        path = self.path[len(OPENAI_PREFIX):] if openai else self.path[len(GEMINI_PREFIX):] if gemini else self.path
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if n else None
+        if gemini and web_tools_in(body):
+            return self._deny(403, "web search and web pages aren't available in this run")
         headers = {k: v for k, v in self.headers.items()
-                   if k.lower() not in ("host", "x-api-key", "authorization", "content-length", "connection",
-                                        "accept-encoding")}
+                   if k.lower() not in ("host", "x-api-key", "x-goog-api-key", "authorization", "content-length",
+                                        "connection", "accept-encoding")}
         if openai:
             headers["Authorization"] = f"Bearer {key}"
+        elif gemini:
+            headers["x-goog-api-key"] = key
         else:
             headers["x-api-key"] = key
-        conn = http.client.HTTPSConnection(OPENAI_UPSTREAM if openai else UPSTREAM, timeout=600)
+        conn = http.client.HTTPSConnection(OPENAI_UPSTREAM if openai else GEMINI_HOST if gemini else UPSTREAM,
+                                           timeout=600)
         conn.request(method, path, body=body, headers=headers)
         r = conn.getresponse()
         self.send_response(r.status)
@@ -111,7 +126,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 for k, v in u.items():
                     if isinstance(v, int):
                         usage[k] = max(usage.get(k, 0), v)
-        if usage and not openai:
+        if usage and not openai and not gemini:
             _charge(tok, model, usage)
 
     def do_POST(self):

@@ -82,13 +82,14 @@ alter table runs add column if not exists share_token text unique
 -- General settings: how long each of this person's AI runs may go (1 to 30 minutes).
 alter table users add column if not exists run_minutes integer not null default 5
 ;
--- This person's own AI keys, one per company (openai, anthropic, cognition = Devin, typesafe = Jev).
+-- This person's own AI keys, one per company (openai, anthropic, google = Gemini, cognition = Devin,
+-- typesafe = Jev).
 -- key_ciphertext: AES-256-GCM with API_KEYS_ENCRYPTION_KEY (a Vercel setting, never in this
 -- database), as base64url(iv).base64url(tag).base64url(ciphertext). Only the last 4 letters are
 -- ever shown back.
 create table if not exists user_api_keys (
   user_id        text not null references users (user_id) on delete cascade,
-  provider       text not null check (provider in ('openai', 'anthropic', 'cognition', 'typesafe')),
+  provider       text not null check (provider in ('openai', 'anthropic', 'google', 'cognition', 'typesafe')),
   key_ciphertext text not null,
   key_last4      text not null,
   kind           text not null default 'key',   -- 'key', or 'chatgpt': Codex's ChatGPT sign-in (OpenAI only)
@@ -96,6 +97,16 @@ create table if not exists user_api_keys (
   connected_at   timestamptz not null default now(),
   primary key (user_id, provider)
 )
+;
+-- Tables made before Gemini ("google") was a company: widen the provider check once.
+do $$ begin
+  if exists (select 1 from pg_constraint where conname = 'user_api_keys_provider_check'
+             and pg_get_constraintdef(oid) not like '%google%') then
+    alter table user_api_keys drop constraint user_api_keys_provider_check;
+    alter table user_api_keys add constraint user_api_keys_provider_check
+      check (provider in ('openai', 'anthropic', 'google', 'cognition', 'typesafe'));
+  end if;
+end $$
 ;
 -- This person's last 10 "Describe a scene" prompts, newest first (playground/savestore.py keeps
 -- only the newest 10, and makes this table itself if it isn't here yet).

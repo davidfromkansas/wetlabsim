@@ -1,7 +1,7 @@
 """A person's General settings: how long each AI run may go, and their own AI keys.
 
 On the public site every run uses the lab owner's own key for that company (OpenAI, Anthropic,
-Devin or TypeSafe's Jev); a company with no key saved can't be used. The keys live in the
+Google's Gemini, Devin or TypeSafe's Jev); a company with no key saved can't be used. The keys live in the
 website's database, encrypted there; the lab reaches them through the website with the secret
 the two share (LAB_LINK_SECRET), and only ever keeps a key in memory, for the run that needs it.
 
@@ -33,6 +33,7 @@ import urllib.request
 PROVIDERS = {
     "openai": {"label": "OpenAI", "agents": ["codex"]},
     "anthropic": {"label": "Anthropic", "agents": ["claude"]},
+    "google": {"label": "Gemini", "agents": ["antigravity"]},
     "cognition": {"label": "Devin", "agents": ["devin"]},
     "typesafe": {"label": "Jev", "agents": ["jev"]},
 }
@@ -67,6 +68,11 @@ def check_key(provider: str, key: str) -> str | None:
     elif provider == "openai":
         code = _call("https://api.openai.com/v1/models", {"Authorization": f"Bearer {key}"})
         ok = code == 200
+    elif provider == "google":
+        code = _call("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", {"x-goog-api-key": key})
+        ok = code == 200
+        if code == 400:     # Google answers a wrong key with 400 API_KEY_INVALID
+            code = 401
     elif provider == "cognition":
         if not key.startswith("cog_"):
             return "Devin keys start with cog_. Make one for a service user in Devin's settings."

@@ -132,7 +132,7 @@ def main(argv=None):
     events = json.loads((run / "events.json").read_text()) if (run / "events.json").exists() else []
     result = json.loads((run / "result.json").read_text())
     task = (run / "task.txt").read_text().strip()
-    agent_name = {"claude": "Claude Code", "codex": "Codex", "devin": "Devin"}.get(result["agent"], result["agent"])
+    agent_name = {"claude": "Claude Code", "codex": "Codex", "devin": "Devin", "antigravity": "Antigravity"}.get(result["agent"], result["agent"])
     # Runs from before the Franka switch don't record their robot: they were all UR5e.
     robot = result.get("robot", "ur5e")
     P = S.profile(robot)

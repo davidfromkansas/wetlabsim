@@ -1,5 +1,5 @@
 // General settings, per person: their run time limit and their own AI keys (OpenAI, Anthropic,
-// Devin, Jev). Keys are encrypted here (AES-256-GCM) with API_KEYS_ENCRYPTION_KEY, a Vercel
+// Google's Gemini, Devin, Jev). Keys are encrypted here (AES-256-GCM) with API_KEYS_ENCRYPTION_KEY, a Vercel
 // setting that is never stored in the database, so the database alone can't reveal a key. Only
 // the lab asks for a whole key (with LAB_LINK_SECRET), for the run that needs it; everyone else
 // only ever sees the last 4 letters. The lab checks each key with its company before saving it.
@@ -11,7 +11,7 @@ import { neon } from "@neondatabase/serverless";
 
 const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 
-export const PROVIDERS = ["openai", "anthropic", "cognition", "typesafe"] as const;
+export const PROVIDERS = ["openai", "anthropic", "google", "cognition", "typesafe"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 export const MIN_MINUTES = 1, MAX_MINUTES = 30, DEFAULT_MINUTES = 5;
 
@@ -49,11 +49,20 @@ function ensureTables(): Promise<void> {
     await sql`alter table users add column if not exists run_minutes integer not null default 5`;
     await sql`create table if not exists user_api_keys (
       user_id text not null references users (user_id) on delete cascade,
-      provider text not null check (provider in ('openai', 'anthropic', 'cognition', 'typesafe')),
+      provider text not null check (provider in ('openai', 'anthropic', 'google', 'cognition', 'typesafe')),
       key_ciphertext text not null, key_last4 text not null,
       connected_at timestamptz not null default now(), primary key (user_id, provider))`;
     await sql`alter table user_api_keys add column if not exists kind text not null default 'key'`;
     await sql`alter table user_api_keys add column if not exists login_email text`;
+    // Tables made before Gemini ("google") was a company: widen the check once.
+    await sql`do $$ begin
+      if exists (select 1 from pg_constraint where conname = 'user_api_keys_provider_check'
+                 and pg_get_constraintdef(oid) not like '%google%') then
+        alter table user_api_keys drop constraint user_api_keys_provider_check;
+        alter table user_api_keys add constraint user_api_keys_provider_check
+          check (provider in ('openai', 'anthropic', 'google', 'cognition', 'typesafe'));
+      end if;
+    end $$`;
   })().catch((e) => { ready = null; throw e; });
   return ready;
 }
@@ -70,6 +79,7 @@ export async function getSettings(userId: string): Promise<AccountSettings> {
            coalesce((select sum(r.cost_usd) from runs r
                      where r.started_by_user_id = k.user_id and r.started_at >= k.connected_at
                        and r.ai_provider = case k.provider when 'openai' then 'codex' when 'anthropic' then 'claude'
+                                                          when 'google' then 'antigravity'
                                                           when 'cognition' then 'devin' else 'jev' end), 0)::float as spent
     from user_api_keys k where k.user_id = ${userId}`) as { provider: Provider; kind: Kind; login_email: string | null; key_last4: string; connected_at: string; spent: number }[];
   const connections: AccountSettings["connections"] = {};
