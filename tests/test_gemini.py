@@ -44,6 +44,8 @@ def test_trace_and_usage_from_antigravity():
     assert [(s.kind, s.text.split("\n")[0]) for s in steps] == [
         ("thinks", "Look first"), ("runs", "python pick.py"), ("output", "picked"), ("writes", "pick.py"),
         ("looks", "wrist camera"), ("reads", "SITE.md")]
+    assert traces.model_label("gemini-4-carbon-high") == "Gemini 4 Carbon High"
+    assert traces.model_label("gemini-3.8-flash") == "Gemini 3.8 Flash"
     m = traces.RunMeta("antigravity", "gemini-4-carbon-high")
     m.feed({"type": "_devin_acp", "kind": "usage", "model": "gemini-4-carbon-high",
             "input_tokens": 1000, "output_tokens": 70, "cached_tokens": 400})

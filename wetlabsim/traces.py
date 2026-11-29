@@ -305,6 +305,8 @@ def model_label(model: str) -> str:
     parts = model.split("-")
     if parts[0] == "gpt" and len(parts) > 1:
         return "GPT-" + parts[1] + "".join(" " + p.capitalize() for p in parts[2:])
+    if parts[0] == "gemini":       # 'gemini-4-carbon-high' -> 'Gemini 4 Carbon High' (number stays put)
+        return " ".join(p.capitalize() for p in parts)
     if parts[0] == "swe":
         nums = [p for p in parts[1:] if p.isdigit()]
         rest = [p.capitalize() for p in parts[1 + len(nums):]]
