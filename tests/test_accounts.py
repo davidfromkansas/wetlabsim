@@ -86,6 +86,11 @@ def test_check_key_reads_the_answer(monkeypatch):
     assert ACCT.check_key("typesafe", "ts_1234567890abcdef") is None
     codes["api.typesafe.ai"] = 403
     assert "isn't valid" in ACCT.check_key("typesafe", "ts_1234567890abcdef")
+    codes["generativelanguage.googleapis.com"] = 200
+    assert ACCT.check_key("google", "AIzaSy1234567890abcdef") is None
+    codes["generativelanguage.googleapis.com"] = 400     # Google's answer to a wrong key
+    assert ACCT.check_key("google", "AIzaSy1234567890abcdef") == \
+        "Couldn't connect. Gemini said the key isn't valid. Check it was copied in full."
 
 
 def test_website_store_sends_the_link_secret():
@@ -169,8 +174,8 @@ def proxy(monkeypatch):
     model_proxy.KEYS.clear()
 
 
-def _post(url, headers):
-    req = urllib.request.Request(url, data=b"{}", method="POST", headers={"Content-Type": "application/json", **headers})
+def _post(url, headers, body=b"{}"):
+    req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": "application/json", **headers})
     try:
         with urllib.request.urlopen(req, timeout=5) as r:
             return r.status
@@ -202,3 +207,25 @@ def test_proxy_adds_the_owners_anthropic_key(proxy):
     assert _post(proxy + "/v1/messages", {"x-api-key": tok}) == 200
     RA.TOKENS.revoke(tok)
     assert _post(proxy + "/v1/messages", {"x-api-key": tok}) == 401
+
+
+def test_proxy_adds_the_owners_gemini_key(proxy):
+    """Antigravity holds the run token as its "Gemini API key" (x-goog-api-key); the proxy swaps
+    in the owner's key and sends the call to Google, without the /gemini prefix."""
+    tok = RA.TOKENS.issue("/st/st1", run="t")
+    model_proxy.KEYS[tok] = {"google": "AIza-OWNER"}
+    path = "/v1beta/models/gemini-4-carbon:streamGenerateContent?alt=sse"
+    assert _post(proxy + "/gemini" + path, {"x-goog-api-key": tok}) == 200
+    c = _FakeUpstream.calls[-1]
+    assert c["host"] == "generativelanguage.googleapis.com" and c["path"] == path
+    assert c["headers"]["x-goog-api-key"] == "AIza-OWNER" and tok not in json.dumps(c["headers"])
+    # No web: a call that turns on Google Search (Antigravity's search_web) is refused.
+    n = len(_FakeUpstream.calls)
+    body = json.dumps({"contents": [], "tools": [{"googleSearch": {}}]}).encode()
+    assert _post(proxy + "/gemini/v1beta/models/x:generateContent", {"x-goog-api-key": tok}, body) == 403
+    assert len(_FakeUpstream.calls) == n
+    # A run with no Gemini key: nothing to add.
+    model_proxy.KEYS[tok] = {"anthropic": "sk-ant-OWNER"}
+    assert _post(proxy + "/gemini" + path, {"x-goog-api-key": tok}) == 503
+    RA.TOKENS.revoke(tok)
+    assert _post(proxy + "/gemini" + path, {"x-goog-api-key": tok}) == 401

@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Stand-in for `antigravity acp`: answers the ACP bridge (wetlabsim/devin_acp.py --cli antigravity)
+the way Antigravity does: tool calls carry its tool name and argument names (CommandLine, Path),
+each one asks permission first, and the turn's token totals come with the prompt's answer. It does
+real work on the robot."""
+import json, pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from _common import write_pick, run_pick, think  # noqa: E402
+def send(m): sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+def upd(u): send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": u}})
+cwd, model, waiting, asked = ".", "gemini-3.1-pro-low", None, 100
+def ask(call):
+    global asked
+    asked += 1
+    send({"jsonrpc": "2.0", "id": str(asked), "method": "session/request_permission",
+          "params": {"sessionId": "s1", "toolCall": call,
+                     "options": [{"optionId": "allow", "kind": "allow_once"}, {"optionId": "deny", "kind": "reject_once"}]}})
+    return json.loads(sys.stdin.readline())["result"]["outcome"]["optionId"] == "allow"
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("method") == "initialize":
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"agentInfo": {"name": "Antigravity ACP Server"}}})
+    elif m.get("method") == "session/new":
+        cwd = m["params"].get("cwd", ".")
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": "s1"}})
+    elif m.get("method") == "session/set_model":
+        model = m["params"]["modelId"]
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {}})
+    elif m.get("method") == "session/prompt":
+        think(); upd({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": f"({model}) Read the site sheet, then write pick.py."}})
+        site = str(pathlib.Path(cwd, "SITE.md").resolve())
+        call = {"toolCallId": "c1", "name": "read_file", "kind": "read", "title": "File SITE.md", "rawInput": {"Path": site}}
+        upd({"sessionUpdate": "tool_call", **call, "status": "pending"})
+        ask(call); upd({"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed"})
+        think(); write_pick(cwd)
+        call = {"toolCallId": "c2", "name": "write_file", "kind": "edit", "title": "Write pick.py",
+                "rawInput": {"Path": str(pathlib.Path(cwd, "pick.py").resolve()), "Content": "..."}}
+        upd({"sessionUpdate": "tool_call", **call, "status": "pending"}); ask(call)
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": "c2", "status": "completed"})
+        for i, first in ((3, True), (4, False)):
+            think(1)
+            cmd = "python pick.py" + (" --first" if first else "")
+            call = {"toolCallId": f"c{i}", "name": "run_command", "kind": "execute", "title": cmd,
+                    "rawInput": {"CommandLine": cmd, "toolSummary": "run the pick", "WaitMsBeforeAsync": 5000}}
+            upd({"sessionUpdate": "tool_call", **call, "status": "pending"})
+            o = run_pick(first, cwd)[0] if ask(call) else "refused"
+            upd({"sessionUpdate": "tool_call_update", "toolCallId": f"c{i}", "status": "completed",
+                 "content": [{"type": "content", "content": {"type": "text", "text": "Command output:\n" + o}}]})
+        think(); upd({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "DONE, moved it and let go."}})
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"stopReason": "end_turn", "usage": {
+            "inputTokens": 42000, "outputTokens": 1500, "thoughtTokens": 300, "cachedReadTokens": 20000}}})
+    elif m.get("method") == "session/cancel":
+        break

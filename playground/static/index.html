@@ -1052,7 +1052,7 @@ body.robotdrag #rpk{opacity:0;pointer-events:none;transition:opacity 120ms ease-
           <span class="lblock" id="lbLock" hidden>LIBERO's own wording, so it can't be edited.</span>
           <div class="note" id="lbDone" hidden></div>
           <div class="runs" id="runsRow"><span class="lb">Runs<small id="lbRunsCopy" hidden>Each run starts from the next official layout: 1, 2, 3…</small></span><div class="step" role="group" aria-label="How many runs"><button type="button" id="runsMinus" aria-label="One fewer run">&#8722;</button><output id="runsN" aria-live="polite">1</output><button type="button" id="runsPlus" aria-label="One more run">+</button></div></div>
-          <div class="nomodel" id="noModels"><b>No AI connected yet</b><span>Add your API key for OpenAI, Anthropic, Devin or Jev to give this robot tasks.</span><button type="button" class="primary" id="noModelsBtn">Open Connections</button></div>
+          <div class="nomodel" id="noModels"><b>No AI connected yet</b><span>Add your API key for OpenAI, Anthropic, Gemini, Devin or Jev to give this robot tasks.</span><button type="button" class="primary" id="noModelsBtn">Open Connections</button></div>
           <div class="tcrow"><div class="mdl"><img id="modelLogo" src="/static/anthropic.svg" alt=""><select id="model" aria-label="AI model"></select></div><button class="primary" id="startBtn"><svg width="11" height="11" viewBox="0 0 14 14" fill="#fff" aria-hidden="true"><path d="M3 1.5 L12.5 7 L3 12.5 Z"/></svg>Run task</button></div>
         </div>
       </section>
@@ -2443,7 +2443,7 @@ function esc(s) { return String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '
 // The chat: the same rendering as the robot cell's viewer (wetlabsim/viewer.html), rebuilt
 // from the whole trace whenever it grows. It follows new items while you're at the bottom;
 // scroll up and it stops, with a button to jump back to the latest.
-const LOGOS = {anthropic: '/static/anthropic.svg', openai: '/static/openai.svg', cognition: '/static/cognition.svg', typesafe: '/static/typesafe.png'};
+const LOGOS = {anthropic: '/static/anthropic.svg', openai: '/static/openai.svg', google: '/static/google.svg', cognition: '/static/cognition.svg', typesafe: '/static/typesafe.png'};
 S.trace = []; S.runInfo = {}; S.follow = true; S.feedKey = '';
 // generative-loaders' InlineLoader variant="snake" (the markup its React component renders;
 // the styles are vendored in /pg/static/generative-loaders.css).

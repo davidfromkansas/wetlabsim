@@ -1,8 +1,9 @@
-"""Run one agent (Claude Code, Codex, Devin or Jev) on a task in the robot cell and record everything.
+"""Run one agent (Claude Code, Codex, Antigravity, Devin or Jev) on a task in the robot cell and record everything.
 
     python -m wetlabsim.run_agent --agent claude --task "Move the red-capped tube to the empty rack."
     python -m wetlabsim.run_agent --agent codex  --task-file tasks/move_tube.txt
     python -m wetlabsim.run_agent --agent devin  --task-file tasks/move_tube.txt
+    python -m wetlabsim.run_agent --agent antigravity --model gemini-4-carbon-high --task-file tasks/move_tube.txt
     python -m wetlabsim.run_agent --agent jev    --task "Put the red cube in the bowl."
 
 The robot cell (python -m wetlabsim.server) must already be running. Each run:
@@ -287,6 +288,17 @@ def build_command(agent: str, task: str, model: str | None, workspace: pathlib.P
         if model:
             cmd += ["--model", model]
         return cmd
+    if agent == "antigravity":
+        # Google's Antigravity CLI (Gemini), through the same ACP bridge as Devin: it streams
+        # thinking, tool calls and replies, and answers every permission request (only workspace
+        # files, commands and the robot's MCP tools). Needs a Gemini API key (GEMINI_API_KEY).
+        mcp = [{"name": "wetlab", "command": py, "args": ["-m", "wetlabsim.mcp_server"],
+                "env": [{"name": k, "value": v} for k, v in tool_env.items()]}]
+        cmd = [py, str(ROOT / "wetlabsim" / "devin_acp.py"), str(workspace), prompt, "--cli", "antigravity",
+               "--mcp", json.dumps(mcp), "--deny", str(ROOT), "--raw-log", str(run_dir / "antigravity_acp_raw.jsonl")]
+        if model:
+            cmd += ["--model", model]
+        return cmd
     if agent == "jev":
         # Jev writes no code: our own loop (jev_agent.py) asks it for one move at a time and
         # carries it out through the robot client. Run by file path, like Devin's bridge: its
@@ -295,12 +307,12 @@ def build_command(agent: str, task: str, model: str | None, workspace: pathlib.P
         if model:
             cmd += ["--model", model]
         return cmd
-    raise SystemExit(f"unknown agent {agent!r}; use claude, codex, devin or jev")
+    raise SystemExit(f"unknown agent {agent!r}; use claude, codex, antigravity, devin or jev")
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--agent", required=True, choices=["claude", "codex", "devin", "jev"])
+    ap.add_argument("--agent", required=True, choices=["claude", "codex", "antigravity", "devin", "jev"])
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--task")
     g.add_argument("--task-file")
@@ -388,6 +400,8 @@ def main(argv=None):
     last_meta_post = [0.0]
     env = dict(os.environ, PYTHONPATH=str(client), WETLAB_ROBOT_URL=robot_url, WETLAB_ROBOT_TOKEN=robot_token)
     env.pop("DEVIN_API_KEY", None)
+    if args.agent != "antigravity":
+        env.pop("GEMINI_API_KEY", None)
     if args.agent != "jev":
         env.pop("JEV_API_KEY", None)
         env.pop("TYPESAFE_API_KEY", None)

@@ -293,7 +293,7 @@ function render(tl) {
   const D = Math.max(tl.duration, 0.001), pct = (x) => (Math.min(Math.max(x / D, 0), 1) * 100).toFixed(3) + '%';
   const st = tl.result.status, live = tl.live;
   const cls = live ? 'live' : st === 'error' || st === 'agent_error' ? 'bad' : (st === 'stopped' || st === 'time_limit' || tl.result.safety_stops) ? 'mid' : '';
-  const prov = tl.provider_id || ({Anthropic: 'anthropic', OpenAI: 'openai', Cognition: 'cognition', TypeSafe: 'typesafe'})[tl.provider];
+  const prov = tl.provider_id || ({Anthropic: 'anthropic', OpenAI: 'openai', Google: 'google', Cognition: 'cognition', TypeSafe: 'typesafe'})[tl.provider];
   if (P.t == null || P.follow) P.t = live ? D : Math.min(D, Math.max(0, (tl.flags.find(f => f.kind === 'grip') || {t: D / 2}).t));
   // Result banner: how it ended, whether the AI said it was done, and safety.
   const outcome = live ? 'Running' : ({finished: 'Finished', time_limit: 'Hit the time limit', error: 'Stopped with an error', agent_error: 'Stopped with an error', stopped: 'Stopped by you'})[st] || st;

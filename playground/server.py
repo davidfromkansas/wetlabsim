@@ -117,6 +117,13 @@ MODELS = [
      "provider": "openai"},
     {"id": "gpt-5.6-luna", "label": "GPT-5.6 Luna", "via": "Codex CLI", "agent": "codex", "model": "gpt-5.6-luna",
      "provider": "openai"},
+    # Gemini through Google's Antigravity CLI, on a Gemini API key (each model at high effort).
+    {"id": "gemini-4-neon", "label": "Gemini 4 Neon", "via": "Antigravity", "agent": "antigravity",
+     "model": "gemini-4-neon-high", "provider": "google", "needs": "a Gemini API key"},
+    {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon", "via": "Antigravity", "agent": "antigravity",
+     "model": "gemini-4-carbon-high", "provider": "google", "needs": "a Gemini API key"},
+    {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "via": "Antigravity", "agent": "antigravity",
+     "model": "gemini-4-hydrogen-high", "provider": "google", "needs": "a Gemini API key"},
     {"id": "swe-2-max", "label": "SWE-2 Max", "via": "Devin", "agent": "devin", "model": "swe-2-max",
      "provider": "cognition",
      "needs": "Devin Pro"},
@@ -167,14 +174,17 @@ MODELS = [
 DEVIN_ORG = bool(os.environ.get("DEVIN_API_KEY"))
 # A TypeSafe API key (JEV_API_KEY, or TYPESAFE_API_KEY as TypeSafe's docs name it) runs Jev.
 JEV_KEY = bool(os.environ.get("JEV_API_KEY") or os.environ.get("TYPESAFE_API_KEY"))
+# A Gemini API key (GEMINI_API_KEY) runs the Gemini models; Antigravity has no other way here.
+GEMINI_KEY = bool(os.environ.get("GEMINI_API_KEY"))
 
 
 def _needs(m: dict) -> str:
     # The public site runs every model on the owner's own key (General settings, Connections),
     # and locally a key saved there does the same.
-    if PUBLIC or (m["agent"] == "devin" and DEVIN_ORG) or (m["agent"] == "jev" and JEV_KEY):
+    if PUBLIC or (m["agent"] == "devin" and DEVIN_ORG) or (m["agent"] == "jev" and JEV_KEY) \
+            or (m["agent"] == "antigravity" and GEMINI_KEY):
         return ""
-    if m["agent"] in ("devin", "jev") and ACCT.AGENT_PROVIDER[m["agent"]] in ACCT.connected():
+    if m["agent"] in ("devin", "jev", "antigravity") and ACCT.AGENT_PROVIDER[m["agent"]] in ACCT.connected():
         return ""
     return m.get("needs", "")
 
@@ -259,15 +269,15 @@ class Runner:
                 for k in ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"):
                     env.pop(k, None)
             elif key:
-                proxied = MODEL_PROXY and self.token and mdl["agent"] in ("claude", "codex")
+                proxied = MODEL_PROXY and self.token and mdl["agent"] in ("claude", "codex", "antigravity")
                 if proxied:
-                    # Claude Code and Codex reach their company through the model proxy, which adds
+                    # Claude Code, Codex and Antigravity reach their company through the model proxy, which adds
                     # the key: the agent never holds it.
                     from . import model_proxy
                     model_proxy.KEYS[self.token] = {ACCT.AGENT_PROVIDER[mdl["agent"]]: key}
                 else:
                     env[{"claude": "ANTHROPIC_API_KEY", "codex": "OPENAI_API_KEY", "devin": "DEVIN_API_KEY",
-                         "jev": "JEV_API_KEY"}[mdl["agent"]]] = key
+                         "jev": "JEV_API_KEY", "antigravity": "GEMINI_API_KEY"}[mdl["agent"]]] = key
                     if mdl["agent"] == "codex":
                         env["CODEX_API_KEY"] = key
             self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,

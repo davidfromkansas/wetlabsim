@@ -134,6 +134,12 @@ CODEX_CLI = "0.167.2"
 CHATGPT_HOSTS = ["chatgpt.com", "auth.openai.com"]
 DEVIN_CLI = ("https://static.devin.ai/cli/3000.12.32/devin-3000.12.32-x86_64-unknown-linux.tar.gz",
              "c4f5a4e277f67190daed2f032515219b1fbfcb2320f46140cf0ce70019d41c58")
+# Google's Antigravity CLI release the sandbox image installs: its Linux build and published
+# SHA-512 (from the manifest its install script reads, .../manifests/linux_amd64.json).
+ANTIGRAVITY_CLI = ("https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/"
+                   "linux-x64/cli_linux_x64.tar.gz",
+                   "18f3e9fde2aa605762b1b0950915fa6675ec19c2fbc207119ef20b1e8ff02ff6a85e5c7b90e3db44004127dc32bd0b5"
+                   "da717284624d339b7c559a143a30f2f4c")
 
 
 class ModalSandboxLauncher:
@@ -142,7 +148,7 @@ class ModalSandboxLauncher:
     blocked. Claude Code reaches Anthropic and Codex reaches OpenAI through the model proxy (the
     run token where an API key would go; the proxy adds the lab owner's key). Devin reaches Devin's
     own servers, logged in with the owner's Devin key (DEVIN_API_KEY, handed to run_agent for this
-    run only)."""
+    run only). Antigravity reaches Gemini through the model proxy too (<proxy>/gemini)."""
 
     name = "modal"
     APP = "wetlab-playground-agents"
@@ -165,6 +171,10 @@ class ModalSandboxLauncher:
                               f"echo '{DEVIN_CLI[1]}  /tmp/devin.tgz' | sha256sum -c -",
                               "mkdir -p /opt/devin && tar -xzf /tmp/devin.tgz -C /opt/devin"
                               " && ln -s /opt/devin/bin/devin /usr/local/bin/devin && rm /tmp/devin.tgz")
+                # Antigravity CLI, the release's Linux build, checked against its published checksum.
+                .run_commands(f"curl -fsSL {ANTIGRAVITY_CLI[0]} -o /tmp/agy.tgz",
+                              f"echo '{ANTIGRAVITY_CLI[1]}  /tmp/agy.tgz' | sha512sum -c -",
+                              "tar -xzf /tmp/agy.tgz -C /usr/local/bin antigravity && rm /tmp/agy.tgz")
                 .pip_install("numpy", "pillow", "mcp")
             )
         return cls._image
@@ -180,13 +190,15 @@ class ModalSandboxLauncher:
         import modal
 
         from . import devin_auth
-        devin = len(cmd) > 1 and cmd[1].endswith("devin_acp.py")
+        bridge = len(cmd) > 1 and cmd[1].endswith("devin_acp.py")
+        agy = bridge and "--cli" in cmd and cmd[cmd.index("--cli") + 1] == "antigravity"
+        devin = bridge and not agy
         codex = bool(cmd) and cmd[0] == "codex"
-        if not cmd or not (cmd[0] == "claude" or devin or codex):
-            raise SystemExit("the modal launcher runs Claude Code, Codex and Devin only")
+        if not cmd or not (cmd[0] == "claude" or bridge or codex):
+            raise SystemExit("the modal launcher runs Claude Code, Codex, Antigravity and Devin only")
         if devin and not devin_auth.key():
             raise SystemExit("Devin needs a Devin API key (DEVIN_API_KEY) for this run")
-        prompt = cmd[3] if devin else cmd[-1] if codex else cmd[2]
+        prompt = cmd[3] if bridge else cmd[-1] if codex else cmd[2]
         model = cmd[cmd.index("--model") + 1] if "--model" in cmd else None
         robot_url, token = env["WETLAB_ROBOT_URL"], env.get("WETLAB_ROBOT_TOKEN", "")
         proxy = os.environ.get("WETLAB_MODEL_PROXY_URL", "")
@@ -210,8 +222,9 @@ class ModalSandboxLauncher:
                                              "env": {"PYTHONPATH": "/client", "WETLAB_ROBOT_URL": robot_url,
                                                      "WETLAB_ROBOT_TOKEN": token}}}}
             files = {"tools/mcp.json": json.dumps(mcp).encode()}
-            if devin:
+            if bridge:
                 files["tools/devin_acp.py"] = pathlib.Path(__file__).with_name("devin_acp.py").read_bytes()
+            if devin:
                 files["root/.local/share/devin/credentials.toml"] = devin_auth.credentials(devin_auth.key()).encode()
             if login_dir:
                 files["tmp/codex/auth.json"] = (pathlib.Path(login_dir) / "auth.json").read_bytes()
@@ -223,16 +236,22 @@ class ModalSandboxLauncher:
         # (/tmp/codex: Codex's home folder, which Codex won't make itself.)
         sb.exec("sh", "-c", "mkdir -p /workspace /tmp/codex && tar -xf /tmp/up.tar -C / && rm /tmp/up.tar").wait()
         base_env = {"PYTHONPATH": "/client", "WETLAB_ROBOT_URL": robot_url, "WETLAB_ROBOT_TOKEN": token}
-        if devin:
-            # The same bridge as a local run (streams Devin's steps as JSON lines), with the robot's
-            # tools as an MCP server; it refuses anything outside /workspace.
+        if bridge:
+            # The same bridge as a local run (streams the agent's steps as JSON lines), with the
+            # robot's tools as an MCP server; it refuses anything outside /workspace.
             servers = [{"name": "wetlab", "command": "python3", "args": ["-m", "wetlabsim.mcp_server"],
                         "env": [{"name": k, "value": v} for k, v in base_env.items()]}]
             rcmd = ["python3", "/tools/devin_acp.py", "/workspace", prompt, "--mcp", json.dumps(servers),
                     "--deny", "/tools", "--deny", "/root", "--raw-log", "/tmp/devin_acp_raw.jsonl"]
             if model:
                 rcmd += ["--model", model]
-            return _SandboxRun(sb, sb.exec(*rcmd, workdir="/workspace", env=base_env), "/tools/devin_acp.py")
+            run_env = dict(base_env)
+            if agy:
+                # Gemini through the model proxy, which adds the owner's Gemini key (the run token
+                # stands in for it) and refuses web search.
+                rcmd += ["--cli", "antigravity"]
+                run_env.update(GEMINI_API_KEY=token, GOOGLE_GEMINI_BASE_URL=proxy.rstrip("/") + "/gemini")
+            return _SandboxRun(sb, sb.exec(*rcmd, workdir="/workspace", env=run_env), "/tools/devin_acp.py")
         if codex:
             # Codex with an API key, through the model proxy (<proxy>/openai/v1), which adds the
             # lab owner's OpenAI key. The sandbox is its jail, so Codex's own one is off (it can't

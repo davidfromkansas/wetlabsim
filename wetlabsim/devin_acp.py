@@ -1,9 +1,10 @@
-"""Run Devin through its Agent Client Protocol server so the recorder sees everything live,
-including its reasoning. (`devin -p` only prints the final answer, and its --export is
-written at exit.)
+"""Run Devin (or Google's Antigravity CLI, --cli antigravity) through its Agent Client Protocol
+server so the recorder sees everything live, including its reasoning. (`devin -p` only prints
+the final answer, and its --export is written at exit.)
 
     python -m wetlabsim.devin_acp <workspace> <prompt> [--model M] [--mcp JSON]
     python -m wetlabsim.devin_acp <workspace> - --prompt-file F [--image photo.jpg ...]
+    python -m wetlabsim.devin_acp <workspace> <prompt> --cli antigravity [--model gemini-4-carbon-high]
 
 (--prompt-file: the prompt from a file, for one too big to be a command argument; it goes to
 Devin over ACP. --image: pictures sent with it, as ACP image blocks.)
@@ -19,6 +20,14 @@ rest is refused too unless Devin offers a one-time allow for a workspace-only ac
 Any other request from Devin gets a JSON-RPC error, so it never waits on us. If Devin goes
 quiet for --idle-timeout seconds with no tool running, the turn is cancelled and the run fails.
 --raw-log saves every ACP message in both directions.
+
+Antigravity (`antigravity acp`, Gemini on the owner's Gemini API key, GEMINI_API_KEY) runs with a
+settings folder of its own for this run (--gemini-dir, outside the workspace): the key's Gemini
+API, every tool asking first (toolPermission "strict", so the rules above decide each one), and
+only the tools a Claude Code run gets: commands, file reads and writes, and the robot's MCP tools.
+Its web search isn't a tool that asks; it's a Gemini API call with Google Search turned on, and
+whoever forwards its calls refuses those (web_tools_in): the model proxy on the hosted site, or a
+small relay of our own here that adds the key (Antigravity itself only holds a stand-in).
 """
 from __future__ import annotations
 
@@ -32,6 +41,86 @@ import subprocess
 import sys
 import threading
 import time
+
+
+# Antigravity tools a run may use (each still asks; a path outside the workspace is refused):
+# what Claude Code gets with Bash, Read, Write, Edit and the robot's MCP tools.
+ANTIGRAVITY_TOOLS = {"run_command", "command_status", "send_command_input", "read_file", "view_file", "list_dir",
+                     "find_by_name", "grep_search", "write_file", "edit_file", "replace_file_content",
+                     "multi_replace_file_content", "write_to_file", "update_steps", "finish", "wait", "wait_5_seconds"}
+ANTIGRAVITY_SETTINGS = {"modelProvider": "gemini", "toolPermission": "strict", "agentMode": "",
+                        "allowNonWorkspaceAccess": False}
+# Gemini API tools that reach the web from Google's side (Google Search, reading pages, Maps).
+WEB_TOOLS = ("googleSearch", "googleSearchRetrieval", "urlContext", "googleMaps", "google_search",
+             "google_search_retrieval", "url_context", "google_maps")
+GEMINI_HOST = "generativelanguage.googleapis.com"
+
+
+def web_tools_in(body: bytes | None) -> list[str]:
+    """The web tools a Gemini API request turns on (the model searching or reading the web)."""
+    try:
+        req = json.loads(body or b"{}")
+    except ValueError:
+        return []
+    tools = req.get("tools") if isinstance(req, dict) else None
+    return sorted({k for t in tools or [] if isinstance(t, dict) for k in t if k in WEB_TOOLS})
+
+
+def gemini_relay(key: str):
+    """A relay on this computer for Antigravity's Gemini API calls: adds the key, refuses web
+    tools. Returns (its URL, the server)."""
+    import http.client
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Relay(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def _go(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(n) if n else None
+            web = web_tools_in(body)
+            if web:
+                msg = json.dumps({"error": {"code": 403, "status": "PERMISSION_DENIED",
+                                            "message": "web search and web pages aren't available in this run"}}).encode()
+                self.send_response(403)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(msg)))
+                self.end_headers()
+                self.wfile.write(msg)
+                return
+            headers = {k: v for k, v in self.headers.items()
+                       if k.lower() not in ("host", "x-goog-api-key", "authorization", "content-length", "connection",
+                                            "accept-encoding")}
+            headers["x-goog-api-key"] = key
+            conn = http.client.HTTPSConnection(GEMINI_HOST, timeout=600)
+            conn.request(self.command, self.path, body=body, headers=headers)
+            r = conn.getresponse()
+            self.send_response(r.status)
+            for k, v in r.getheaders():
+                if k.lower() not in ("transfer-encoding", "connection", "content-length", "content-encoding"):
+                    self.send_header(k, v)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            try:
+                while True:
+                    chunk = r.read1(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
+                    self.wfile.flush()
+                self.wfile.write(b"0\r\n\r\n")
+            finally:
+                conn.close()
+
+        do_POST = do_GET = _go
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Relay)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{srv.server_address[1]}", srv
 
 
 def emit(obj):
@@ -62,12 +151,19 @@ def main(argv=None):
     ap.add_argument("--idle-timeout", type=float, default=120,
                     help="fail if Devin sends nothing for this many seconds while no tool is running")
     ap.add_argument("--raw-log", help="append every ACP message here (one JSON line each)")
+    ap.add_argument("--cli", choices=["devin", "antigravity"], default="devin")
     args = ap.parse_args(argv)
+    agy = args.cli == "antigravity"
     workspace = os.path.realpath(args.workspace)
     deny = [os.path.realpath(d) for d in args.deny] + args.deny
 
     def allowed(tool_call: dict) -> bool:
         # Only workspace-only actions: no denied folder, no absolute path outside the workspace.
+        # Antigravity: only the tools a Claude Code run has, and the robot's own MCP tools.
+        if agy:
+            name = tool_call.get("name") or ""
+            if name not in ANTIGRAVITY_TOOLS and not name.startswith("mcp_wetlab_"):
+                return False
         text = json.dumps(tool_call.get("rawInput") or {}) + " " + (tool_call.get("title") or "")
         if any(d in text for d in deny):
             return False
@@ -77,9 +173,29 @@ def main(argv=None):
                 return False
         return True
 
-    cmd = ["devin", "acp"] + (["--model", args.model] if args.model else [])
+    env, home, relay = None, None, None
+    if agy:
+        import shutil
+        import tempfile
+        # A settings folder of its own (not this computer's ~/.gemini), outside the workspace.
+        home = tempfile.mkdtemp(prefix="wetlab-antigravity-")
+        os.makedirs(os.path.join(home, "antigravity-cli"))
+        with open(os.path.join(home, "antigravity-cli", "settings.json"), "w") as f:
+            json.dump(ANTIGRAVITY_SETTINGS, f)
+        env = dict(os.environ)
+        if not env.get("GEMINI_API_KEY"):
+            emit({"type": "_raw", "text": "Error: Gemini needs a Gemini API key (GEMINI_API_KEY) for this run"})
+            return 1
+        if not env.get("GOOGLE_GEMINI_BASE_URL"):
+            # No model proxy in front: our own relay holds the key and refuses web tools.
+            env["GOOGLE_GEMINI_BASE_URL"], relay = gemini_relay(env["GEMINI_API_KEY"])
+            env["GEMINI_API_KEY"] = "relay"
+        deny.append(home)
+        cmd = ["antigravity", "acp", "--gemini-dir", home, "--disable-telemetry"]
+    else:
+        cmd = ["devin", "acp"] + (["--model", args.model] if args.model else [])
     proc = subprocess.Popen(cmd, cwd=args.workspace, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, text=True, bufsize=1)
+                            stderr=subprocess.DEVNULL, text=True, bufsize=1, env=env)
     write_lock = threading.Lock()
     pending: dict[int, list] = {}
     next_id = [0]
@@ -136,7 +252,7 @@ def main(argv=None):
             if u.get("status") not in ("completed", "failed"):
                 open_tools.add(u.get("toolCallId"))
             emit({"type": "_devin_acp", "kind": "tool", "id": u.get("toolCallId"),
-                  "name": meta.get("cognition.ai/inferenceToolName") or u.get("kind") or "",
+                  "name": meta.get("cognition.ai/inferenceToolName") or u.get("name") or u.get("kind") or "",
                   "title": u.get("title", ""), "input": u.get("rawInput") or {}})
         elif what == "tool_call_update":
             tid = u.get("toolCallId")
@@ -190,7 +306,7 @@ def main(argv=None):
                       "text": f"[unsupported ACP request refused] {m['method']}"})
         flush()
         for p in list(pending.values()):   # Devin exited: release anyone waiting
-            p[1] = {"error": {"message": "devin acp exited"}}
+            p[1] = {"error": {"message": f"{args.cli} acp exited"}}
             p[0].set()
 
     threading.Thread(target=reader, daemon=True).start()
@@ -212,7 +328,7 @@ def main(argv=None):
             elif session[0] and time.time() - last_heard[0] > args.idle_timeout:
                 stalled.set()
                 flush()
-                emit({"type": "_raw", "text": f"Error: Devin sent nothing over ACP for "
+                emit({"type": "_raw", "text": f"Error: {'Antigravity' if agy else 'Devin'} sent nothing over ACP for "
                                               f"{args.idle_timeout:.0f} s; cancelling the run"})
                 stop()
                 time.sleep(15)
@@ -227,6 +343,8 @@ def main(argv=None):
             "fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}})
         session[0] = request("session/new", {"cwd": workspace,
                                              "mcpServers": json.loads(args.mcp)})["sessionId"]
+        if agy and args.model:
+            request("session/set_model", {"sessionId": session[0], "modelId": args.model})
         text = open(args.prompt_file, encoding="utf-8").read() if args.prompt_file else args.prompt
         blocks = [{"type": "text", "text": text}]
         for f in args.image:
@@ -236,6 +354,11 @@ def main(argv=None):
             blocks.append({"type": "image", "mimeType": mime, "data": base64.b64encode(data).decode()})
         res = request("session/prompt", {"sessionId": session[0], "prompt": blocks})
         flush()
+        u = res.get("usage") or {}
+        if agy and u:    # Antigravity's totals for the turn
+            emit({"type": "_devin_acp", "kind": "usage", "model": args.model or "",
+                  "input_tokens": u.get("inputTokens") or 0, "output_tokens": (u.get("outputTokens") or 0)
+                  + (u.get("thoughtTokens") or 0), "cached_tokens": u.get("cachedReadTokens") or 0})
         emit({"type": "_devin_acp", "kind": "end", "stop_reason": res.get("stopReason")})
         if stalled.is_set():
             code = 1
@@ -247,6 +370,10 @@ def main(argv=None):
         proc.wait(timeout=10)
     except subprocess.TimeoutExpired:
         proc.kill()
+    if relay:
+        relay.shutdown()
+    if home:
+        shutil.rmtree(home, ignore_errors=True)
     return code
 
 

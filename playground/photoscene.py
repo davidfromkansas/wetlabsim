@@ -268,6 +268,67 @@ def _openai_stream(model, system, content, key, effort, on_think, on_text, stopp
     return "".join(text)
 
 
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
+# Gemini's thinking levels for our effort names.
+GEMINI_LEVEL = {"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "xhigh": "HIGH", "max": "HIGH"}
+
+
+def _gemini_stream(model, system, content, key, effort, on_think, on_text, stopped):
+    parts = []
+    for c in content:
+        if c["type"] == "image":
+            src = c["source"]
+            parts.append({"inlineData": {"mimeType": src["media_type"], "data": src["data"]}})
+        else:
+            parts.append({"text": c["text"]})
+    body = {"systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"maxOutputTokens": 65536, "thinkingConfig": {
+                "includeThoughts": True, "thinkingLevel": GEMINI_LEVEL.get(effort, "MEDIUM")}}}
+    headers = {"x-goog-api-key": key}
+    url = GEMINI_URL.format(model=model)
+    try:
+        r = _stream_lines(url, headers, body)
+    except ModelError as e:
+        if "(400" not in str(e):
+            raise
+        body["generationConfig"].pop("thinkingConfig")      # a model without thinking levels
+        r = _stream_lines(url, headers, body)
+    text, stop, thinking = [], "", False
+    for ev in _sse(r):
+        if stopped():
+            break
+        if ev.get("error"):
+            raise ModelError(f"the model stopped with an error ({str(ev['error'].get('message', ''))[:200]})")
+        if (ev.get("promptFeedback") or {}).get("blockReason"):
+            raise ModelError("the model declined this request")
+        for cand in ev.get("candidates") or []:
+            for part in (cand.get("content") or {}).get("parts") or []:
+                if not part.get("text"):
+                    continue
+                if part.get("thought"):
+                    if not thinking:
+                        on_think("\n\n")
+                        thinking = True
+                    on_think(part["text"])
+                else:
+                    thinking = False
+                    text.append(part["text"])
+                    on_text("".join(text))
+            stop = cand.get("finishReason") or stop
+    if stop in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"):
+        raise ModelError("the model declined this request")
+    return "".join(text)
+
+
+# Each company's streamed call, by name (looked up when called).
+STREAMS = {"anthropic": "_anthropic_stream", "openai": "_openai_stream", "google": "_gemini_stream"}
+
+
+def stream_for(provider: str):
+    return globals()[STREAMS[provider]]
+
+
 def _codex_stream(model, system, content, login, effort, on_think, on_text, stopped):
     """Through Codex on the person's ChatGPT plan: `codex exec --json -i photo.jpg`, whose event
     stream carries the model's reasoning summaries."""
@@ -500,7 +561,7 @@ def ask_stream(model_id, content, public, effort, on_think, on_text, stopped, sy
     if kind == "chatgpt":
         call = _codex_stream
     else:
-        call = _anthropic_stream if m["provider"] == "anthropic" else _openai_stream
+        call = stream_for(m["provider"])
     return call(m["id"], system or SYSTEM, content, key, effort, on_think, on_text, stopped)
 
 

@@ -56,3 +56,111 @@ def test_silent_devin_is_cancelled_and_fails(tmp_path):
     assert code == 1
     assert any("sent nothing over ACP" in e.get("text", "") for e in events)
     assert events[-1]["stop_reason"] == "cancelled"
+
+
+# ------------------------------------------------------------------ Antigravity (Gemini)
+AGY = r'''#!{py}
+import json, os, sys, urllib.request
+def out(m): sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+home = sys.argv[sys.argv.index("--gemini-dir") + 1]
+seen = {{"argv": sys.argv[1:], "settings": json.load(open(os.path.join(home, "antigravity-cli", "settings.json"))),
+        "key": os.environ.get("GEMINI_API_KEY"), "base": os.environ.get("GOOGLE_GEMINI_BASE_URL", "")}}
+def relay(tools):
+    req = urllib.request.Request(seen["base"] + "/v1beta/models/x:generateContent", method="POST",
+                                 data=json.dumps({{"contents": [], "tools": tools}}).encode(),
+                                 headers={{"x-goog-api-key": "relay"}})
+    try:
+        return urllib.request.urlopen(req, timeout=5).status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except Exception:
+        return 0
+answers, n = {{}}, 0
+def ask(name, raw):
+    global n
+    n += 1
+    out({{"jsonrpc": "2.0", "id": str(n), "method": "session/request_permission", "params": {{"sessionId": "s1",
+         "toolCall": {{"toolCallId": f"t{{n}}", "name": name, "title": name, "rawInput": raw}},
+         "options": [{{"optionId": "allow", "kind": "allow_once"}}, {{"optionId": "deny", "kind": "reject_once"}}]}}}})
+    answers[name + json.dumps(raw)] = json.loads(sys.stdin.readline())["result"]["outcome"]["optionId"]
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("method") == "initialize":
+        out({{"jsonrpc": "2.0", "id": m["id"], "result": {{}}}})
+    elif m.get("method") == "session/new":
+        seen["mcp"] = m["params"]["mcpServers"]
+        out({{"jsonrpc": "2.0", "id": m["id"], "result": {{"sessionId": "s1"}}}})
+    elif m.get("method") == "session/set_model":
+        seen["model"] = m["params"]["modelId"]
+        out({{"jsonrpc": "2.0", "id": m["id"], "result": {{}}}})
+    elif m.get("method") == "session/prompt":
+        ws = m["params"]["prompt"] and os.getcwd()
+        ask("run_command", {{"CommandLine": "python3 pick.py"}})
+        ask("read_file", {{"Path": os.path.join(ws, "SITE.md")}})
+        ask("read_file", {{"Path": "/etc/passwd"}})
+        ask("read_file", {{"Path": os.path.join(home, "antigravity-cli", "settings.json")}})
+        ask("mcp_wetlab_look", {{"camera": "overhead"}})
+        ask("read_url", {{"Url": "https://example.com"}})
+        ask("invoke_subagent", {{"Prompt": "x"}})
+        seen["answers"] = answers
+        seen["web"] = relay([{{"googleSearch": {{}}}}])
+        out({{"jsonrpc": "2.0", "method": "session/update", "params": {{"sessionId": "s1", "update": {{
+              "sessionUpdate": "tool_call", "toolCallId": "t9", "name": "run_command", "status": "completed",
+              "rawInput": {{"CommandLine": "echo hi"}}}}}}}})
+        out({{"jsonrpc": "2.0", "method": "session/update", "params": {{"sessionId": "s1", "update": {{
+              "sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": json.dumps(seen)}}}}}}}})
+        out({{"jsonrpc": "2.0", "id": m["id"], "result": {{"stopReason": "end_turn",
+              "usage": {{"inputTokens": 1000, "outputTokens": 50, "thoughtTokens": 20, "cachedReadTokens": 400}}}}}})
+'''
+
+
+def _run_agy(tmp_path, env_extra):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "antigravity"
+    fake.write_text(AGY.format(py=sys.executable))
+    fake.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k not in ("GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL")}
+    env.update(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", **env_extra)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    p = subprocess.run([sys.executable, str(BRIDGE), str(ws), "hi", "--cli", "antigravity", "--model",
+                        "gemini-4-carbon-high", "--mcp", '[{"name": "wetlab", "command": "python3", "args": [], "env": []}]'],
+                       env=env, capture_output=True, text=True, timeout=60, cwd=ws)
+    return p.returncode, [json.loads(l) for l in p.stdout.splitlines()]
+
+
+def test_antigravity_runs_locked_down_on_a_relay(tmp_path):
+    """No model proxy in front (a run on this computer): the bridge's own relay holds the key, and
+    Antigravity gets only a stand-in. Every tool asks; only workspace files, commands and the
+    robot's MCP tools are allowed. Its settings folder is its own, and off limits."""
+    code, events = _run_agy(tmp_path, {"GEMINI_API_KEY": "AIza-OWNER"})
+    assert code == 0
+    seen = json.loads(next(e["text"] for e in events if e.get("kind") == "says" and e["text"].startswith("{")))
+    assert seen["model"] == "gemini-4-carbon-high"
+    assert seen["settings"] == {"modelProvider": "gemini", "toolPermission": "strict", "agentMode": "",
+                                "allowNonWorkspaceAccess": False}
+    assert "--disable-telemetry" in seen["argv"] and seen["mcp"][0]["name"] == "wetlab"
+    assert seen["key"] == "relay" and seen["base"].startswith("http://127.0.0.1:")
+    ans = {k.split("{")[0] + ("/etc" if "/etc" in k else "home" if "antigravity-cli" in k else ""): v
+           for k, v in seen["answers"].items()}
+    assert ans == {"run_command": "allow", "read_file": "allow", "read_file/etc": "deny", "read_filehome": "deny",
+                   "mcp_wetlab_look": "allow", "read_url": "deny", "invoke_subagent": "deny"}
+    assert seen["web"] == 403                       # Google Search through the relay: refused
+    tool = next(e for e in events if e.get("kind") == "tool")
+    assert tool["name"] == "run_command" and tool["input"] == {"CommandLine": "echo hi"}
+    usage = next(e for e in events if e.get("kind") == "usage")
+    assert usage == {"type": "_devin_acp", "kind": "usage", "model": "gemini-4-carbon-high",
+                     "input_tokens": 1000, "output_tokens": 70, "cached_tokens": 400}
+
+
+def test_antigravity_behind_the_model_proxy_keeps_its_url(tmp_path):
+    code, events = _run_agy(tmp_path, {"GEMINI_API_KEY": "run-token", "GOOGLE_GEMINI_BASE_URL": "http://proxy:1/gemini"})
+    assert code == 0
+    seen = json.loads(next(e["text"] for e in events if e.get("kind") == "says" and e["text"].startswith("{")))
+    assert seen["key"] == "run-token" and seen["base"] == "http://proxy:1/gemini"
+
+
+def test_antigravity_without_a_key_stops(tmp_path):
+    code, events = _run_agy(tmp_path, {})
+    assert code == 1 and "Gemini API key" in events[0]["text"]

@@ -89,7 +89,7 @@ Secrets: Modal secrets `wetlab-link` (LAB_LINK_SECRET, shared with Vercel) and `
 | `agent/<robot>/` | What the robot AI gets: `AGENTS.md`, `CLAUDE.md`, `COMMANDS.md`, `SITE.md`, `datasheets/` (maker docs unchanged + `sources.json`). |
 | `hosting/app.py` | The Modal app (image, `web`, `lab`). |
 | `web/` | Vercel website (Next.js, Clerk, Neon, Blob). `web/db/schema.sql` + `npm run db:migrate`. |
-| `tests/` | pytest suite. `tests/fake_agents/` are stand-in `claude`/`codex`/`devin` CLIs for run tests. |
+| `tests/` | pytest suite. `tests/fake_agents/` are stand-in `claude`/`codex`/`devin`/`antigravity` CLIs for run tests. |
 | `docs/` | Physics settings page, SimReady data audit, screenshots. |
 
 ## 4. Run it locally

@@ -7,10 +7,10 @@ Library objects always win; anything the scene needs that the library lacks (up 
 things) is made by the same model from simple shapes first, the way a scene from a photo is
 (photoscene.py), and each one checked and physics-tested by aimade.py before it is laid out.
 
-Models: the owner's own Anthropic or OpenAI key (Settings > General); on a computer of
-one's own, ANTHROPIC_API_KEY / OPENAI_API_KEY too. With one company connected
-its most capable model is used; with more, the page shows a picker. Anthropic and OpenAI keys
-call the company's API (streamed, so a long answer isn't cut off). An OpenAI connection made by
+Models: the owner's own Anthropic, OpenAI or Gemini key (Settings > General); on a computer of
+one's own, ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY too. With one company connected
+its most capable model is used; with more, the page shows a picker. API keys call the company's
+API (streamed, so a long answer isn't cut off). An OpenAI connection made by
 ChatGPT sign-in (Codex's login, not an API key) asks through Codex instead (`codex exec`), on the
 person's ChatGPT plan, where task runs go: a Modal Sandbox on the hosted site. Devin and Jev
 don't build scenes.
@@ -50,12 +50,15 @@ SCENE_MODELS = [
     {"id": "gpt-6.1-terra", "label": "GPT-6.1 Terra", "provider": "openai"},
     {"id": "gpt-6-sol", "label": "GPT-6 Sol", "provider": "openai"},
     {"id": "gpt-6-luna", "label": "GPT-6 Luna", "provider": "openai"},
+    {"id": "gemini-4-neon", "label": "Gemini 4 Neon", "provider": "google"},
+    {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon", "provider": "google"},
+    {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "provider": "google"},
 ]
 # A task run's model (server.MODELS ids) as the scene model it is, for "the last model you used".
 FROM_RUN = {"claude": "claude-opus-5-5", "codex": "gpt-6-astra"}  # (only its company is used now)
-_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
-_AGENT = {"anthropic": "claude", "openai": "codex"}
-PROVIDERS = ("anthropic", "openai")
+_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "google": "GEMINI_API_KEY"}
+_AGENT = {"anthropic": "claude", "openai": "codex", "google": "antigravity"}
+PROVIDERS = ("anthropic", "openai", "google")
 
 
 def fake() -> bool:
@@ -110,7 +113,7 @@ def _api(provider: str, model: str, system: str, user: str, key: str, effort: st
     answer (a big layout on a slow model) isn't cut off by a read timeout, and Anthropic takes
     big max_tokens only when streamed."""
     from . import photoscene as PS
-    call = PS._anthropic_stream if provider == "anthropic" else PS._openai_stream
+    call = PS.stream_for(provider)
     return call(model, system, [{"type": "text", "text": user}], key, effort,
                 lambda t: None, lambda t: None, lambda: False)
 
