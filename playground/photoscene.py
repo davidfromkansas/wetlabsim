@@ -1,8 +1,11 @@
 """A scene from a photo: the person drops in a photo of a real place in "Create scene", and a
-language model on their own key (or ChatGPT sign-in) rebuilds every object in it from simple
-shapes, as small MuJoCo models with real-looking sizes, guessed masses and working doors,
-drawers and lids (playground/aimade.py checks each one). The scene is put down on a free spot of
-the floor, with no robot: the person adds robots afterwards.
+language model on their own key (or ChatGPT sign-in) rebuilds it. By default as a "digital
+cousin" (COUSIN): the model measures every object and matches it to the closest library object
+that does the same job, and only what the library lacks is made, from simple shapes, as small
+MuJoCo models with real-looking sizes, guessed masses and working doors, drawers and lids
+(playground/aimade.py checks each one). With "Make everything with AI" (exact) every object is
+made that way. The scene is put down on a free spot of the floor, with no robot: the person adds
+robots afterwards.
 
 While the model works, its thinking (the summaries the companies stream) is shown live, with the
 steps: looking at the photo, measuring, building objects k of n, testing physics, placing.
@@ -162,6 +165,60 @@ Here is what you wrote:
 {block}
 
 Write a fixed version of this one object: one <object> element in the same format, and nothing after it."""
+
+# Digital cousin (the default): the scene is rebuilt from library objects that do the same job as
+# what the photo shows (the same kind of thing, the same moving parts), at the photo's sizes and
+# spots, as ACDC's "digital cousins" (Dai et al., 2024) do. Only what the library lacks is made by
+# the model (scenegen.MAKE_SYSTEM, the photo attached), at most scenegen.MAX_MADE things; walls
+# are plain boxes our code builds. Faster than making everything, and the library's objects keep
+# their own looks and physics data. COUSIN=False (or "exact" from the page) makes everything.
+COUSIN = True
+
+COUSIN_SYSTEM = """You turn a photo of a real place into a "digital cousin" of it in a robot physics \
+playground (MuJoCo, metres, z up): the same kinds of things in the same places, with the same uses and \
+moving parts, built mostly from a library of ready-made objects.
+
+Only these library objects exist (id: label | category | size width x depth x height | kind):
+{library}
+
+Work it out in four steps. Keep your written notes short (at most 10 lines before the JSON):
+1. INVENTORY. Every visible object: furniture, appliances, and small loose items. Ignore any people (and \
+pets): don't list them, and list what they hide or hold as it would be without them. Leave out the floor \
+and the ceiling.
+2. SCALE. Pick 2-3 objects whose real size you know well (counter height 0.90 m, table 0.75 m, door \
+2.0 x 0.8 m, mug 0.10 m tall) and estimate where the camera stands and its height.
+3. MEASURE. For each object: width x depth x height, where it stands, and how it is turned. Room frame: \
+origin = the floor point straight below the camera, +x to the right, +y away from the camera into the \
+scene, z up. Nothing overlaps, everything rests on something, small items fit on their surface.
+4. MATCH. For each object choose the library object that is the closest cousin: the same kind of thing, \
+used the same way, with the same moving parts (a fridge with a door for a fridge, a cabinet with drawers \
+for a chest of drawers), of about the same size (within about a third). Look through the whole list. \
+Only when nothing in the list is that kind of thing, write "make": it will be built for the scene by an \
+AI from simple shapes (at most {max_made} things; keep "make" for what matters most).
+
+Walls: every wall you can see is one or more plain boxes (about 0.12 m thick, standing on the floor, its \
+real length, height and colour); leave a gap where the photo shows a door, window or doorway. A wall \
+behind the camera is not built.
+
+Answer with JSON after your notes, exactly this shape, and nothing after it:
+{{"title": "Short name of the place",
+ "walls": [{{"name": "Wall (back)", "x": 0, "y": 3.2, "z": 0, "w": 4.0, "d": 0.12, "h": 2.6, "yaw": 0, \
+"color": [0.92, 0.91, 0.88]}}],
+ "objects": [{{"name": "Fridge", "match": "refrigerator", "kind": "fixed", "x": 1.4, "y": 2.8, "z": 0, \
+"yaw": 0, "size": [0.7, 0.7, 1.8], "looks": "white, one door hinged on the right", "moves": "door"}},
+             {{"name": "Espresso machine", "match": "make", "kind": "fixed", "x": -0.4, "y": 2.9, \
+"z": 0.9, "yaw": 0, "size": [0.3, 0.35, 0.38], "looks": "brushed steel, black drip tray", \
+"moves": "none"}}]}}
+- x, y = the middle of the footprint in the room frame; z = the height of its BOTTOM above the floor (0 on \
+the floor, 0.90 on a 0.90 m counter); yaw = degrees turned about z, counter-clockwise seen from above, \
+0 = its front faces the camera; size = its size in the photo, metres.
+- kind: "fixed" for furniture, appliances and heavy things; "loose" for things a hand could pick up.
+- match: a library id from the list exactly as written, or "make". At most 40 objects, plus the walls."""
+
+COUSIN_ASK = "Make a digital cousin of the place in this photo."
+
+COUSIN_MAKE = """It is the "{name}" in the attached photo: match its looks (colours, materials, shape) \
+and its moving parts."""
 
 
 # ------------------------------------------------------------------ streaming a model's answer
@@ -616,6 +673,89 @@ def _f(v) -> float:
         return 0.0
 
 
+# ------------------------------------------------------------------ digital cousins
+def _library_rows() -> list[dict]:
+    """The library objects a cousin may be made of (as Describe a scene's pick sees them)."""
+    return SG._catalog_rows()
+
+
+def library_text(rows: list[dict]) -> str:
+    out = []
+    for c in rows:
+        sx, sy, sz = (round(100 * v) for v in c["size"])
+        cat = " > ".join(c.get("cat") or [c.get("tab", "")])
+        kind = "furniture" if c["fixed"] else ("soft" if c.get("soft") else "object")
+        out.append(f"- {c['id']}: {c['label']} | {cat} | {sx}x{sy}x{sz} cm | {kind}")
+    return "\n".join(out)
+
+
+def _front_plus_y(item: str) -> bool:
+    """A library object whose front faces its +y (Tripo's, the countertops): turned half round."""
+    if item in SG.catalog.FRONT_PLUS_Y:
+        return True
+    try:
+        return str(SG.catalog.item(item).get("hf", "")).startswith("tripo:")
+    except KeyError:
+        return False
+
+
+def clean_cousin(raw: dict, rows: list[dict]) -> tuple[str, list[dict], list[dict]]:
+    """(title, walls, objects) from the model's answer, kept to the library and our limits. An
+    object matched to a library id gets "item" (that id), "fixed" and "size" from the library;
+    one to make has item None. Yaw in radians, as parse_scene gives it."""
+    ids = {c["id"]: c for c in rows}
+    labels = {c["label"].strip().lower(): c["id"] for c in rows}
+    title = (str(raw.get("title") or "").strip() or "Photo scene")[:60]
+    walls = []
+    for w in (raw.get("walls") or [])[:12]:
+        if not isinstance(w, dict):
+            continue
+        ww, dd, hh = (min(20.0, max(0.0, _f(w.get(k)))) for k in ("w", "d", "h"))
+        if ww < 0.05 or hh < 0.05:
+            continue
+        col = w.get("color") if isinstance(w.get("color"), list) else []
+        col = [min(1.0, max(0.0, _f(v))) for v in col[:3]] if len(col) >= 3 else [0.9, 0.9, 0.88]
+        walls.append({"name": (" ".join(str(w.get("name") or "Wall").split()) or "Wall")[:60],
+                      "x": _f(w.get("x")), "y": _f(w.get("y")), "z": max(0.0, _f(w.get("z"))),
+                      "w": ww, "d": max(0.03, min(0.5, dd or 0.12)), "h": hh, "yaw": math.radians(_f(w.get("yaw"))),
+                      "color": col})
+    objs, seen = [], set()
+    for o in raw.get("objects") or []:
+        if not isinstance(o, dict) or len(objs) >= MAX_OBJECTS:
+            continue
+        name = " ".join(str(o.get("name") or "").split())[:60]
+        if not name:
+            continue
+        base, k = name, 2
+        while name.lower() in seen:            # two mugs: "Mug", "Mug 2"
+            name, k = f"{base} {k}", k + 1
+        seen.add(name.lower())
+        match = str(o.get("match") or "").strip()
+        item = match if match in ids else labels.get(match.lower()) or labels.get(base.lower())
+        size = o.get("size") if isinstance(o.get("size"), list) else []
+        size = [min(20.0, max(0.01, _f(v))) for v in size[:3]] if len(size) >= 3 else []
+        row = {"name": name, "kind": "loose" if o.get("kind") == "loose" else "fixed",
+               "x": _f(o.get("x")), "y": _f(o.get("y")), "z": max(0.0, _f(o.get("z"))),
+               "yaw": math.radians(_f(o.get("yaw"))), "want": size,
+               "looks": " ".join(str(o.get("looks") or "").split())[:200],
+               "moves": " ".join(str(o.get("moves") or "").split())[:200], "item": None}
+        if item:
+            c = ids[item]
+            row.update(item=item, fixed=bool(c["fixed"]), size=list(c["size"]), lib=True)
+            if _front_plus_y(item):
+                row["yaw"] += math.pi
+        objs.append(row)
+    return title, walls, objs
+
+
+def wall_xml(w: dict) -> str:
+    r, g, b = w["color"]
+    mass = max(5.0, 25.0 * w["w"] * w["h"])          # ~25 kg per m2 of its face
+    return (f'<mujoco><worldbody><body name="wall"><geom type="box" size="{w["w"] / 2:.4f} {w["d"] / 2:.4f} '
+            f'{w["h"] / 2:.4f}" rgba="{r:.3f} {g:.3f} {b:.3f} 1" mass="{mass:.2f}" friction="0.6"/>'
+            f'</body></worldbody></mujoco>')
+
+
 # ------------------------------------------------------------------ the photo
 def jpeg_from_data_url(s: str) -> tuple[bytes, str]:
     m = re.match(r"^data:(image/(?:jpeg|png|webp));base64,(.+)$", (s or "").strip(), re.S)
@@ -703,8 +843,10 @@ class PhotoBuild(SG.Build):
 
     STEPS = ["look", "measure", "build", "test", "place", "check"]
 
-    def __init__(self, sim, sess, photo: bytes, note: str, model_id: str, public: bool, photo_rec: dict):
+    def __init__(self, sim, sess, photo: bytes, note: str, model_id: str, public: bool, photo_rec: dict,
+                 cousin: bool | None = None):
         self.sim, self.sess = sim, sess
+        self.cousin = COUSIN if cousin is None else bool(cousin)   # library first (digital cousin), or all made
         self.photo, self.note = photo, note
         self.model_id, self.public = model_id, public
         self.photo_rec = photo_rec
@@ -730,7 +872,7 @@ class PhotoBuild(SG.Build):
         self.last_heard = time.time()
         self.expected = 0
         self.named: list[str] = []
-        self.counts = {"built": 0, "tested": 0, "placed": 0, "total": 0, "retries": 0}
+        self.counts = {"built": 0, "tested": 0, "placed": 0, "total": 0, "retries": 0, "library": 0, "made": 0}
         self.plan_text = ""
         self.station_tasks = {}
         self.items: list[dict] = []        # outlines on the floor while placing (SG.Build._outline)
@@ -741,13 +883,14 @@ class PhotoBuild(SG.Build):
     def _rows(self) -> list[dict]:
         """Each object the model named, and where it is: making, testing, fixing, ready, failed,
         then ok (placed) or bad (didn't fit)."""
-        return [{"name": n, "state": self.ostate.get(n.lower(), "making")} for n in self.named[:MAX_OBJECTS]]
+        rest = "plan" if self.cousin and self.phase in ("look", "measure") else "making"
+        return [{"name": n, "state": self.ostate.get(n.lower(), rest)} for n in self.named[:MAX_OBJECTS + 12]]
 
     def active(self) -> bool:
         return self.phase in self.STEPS
 
     def status(self) -> dict:
-        return {"id": self.id, "photo": True, "phase": self.phase, "error": self.error,
+        return {"id": self.id, "photo": True, "cousin": self.cousin, "phase": self.phase, "error": self.error,
                 "title": self.title, "thinking": self.thinking[-THINKING_KEEP:], "now": self.now,
                 "counts": self.counts, "expected": self.expected, "names": self.named[-6:],
                 "objects": len(self.objects), "skipped": self.skipped, "stations": [], "undone": self.undone,
@@ -798,15 +941,16 @@ class PhotoBuild(SG.Build):
                                              "data": base64.b64encode(self.photo).decode()}},
                 {"type": "text", "text": text}]
 
-    def _ask(self, text: str, effort: str, on_text=None, images=()) -> str:
+    def _ask(self, text: str, effort: str, on_text=None, images=(), system: str | None = None) -> str:
         """One streamed answer about the photo; `images`: more pictures after the words, as
-        lookcheck.images makes them (pictures of what was built)."""
+        lookcheck.images makes them (pictures of what was built); `system`: other instructions
+        than SYSTEM (the digital cousin's)."""
         on_text = on_text or (self._text if not images else (lambda t: None))
         if SG.fake():
             ans = LC.fake_look(text) if images else _fake_stream(self, text, on_text)
         else:
             ans = ask_stream(self.model_id, self._content(text) + list(images), self.public, effort, self._think,
-                             on_text, lambda: self.stop)
+                             on_text, lambda: self.stop, system=system)
         self.answers.append(f"===== asked: {text[:200]}\n\n{ans}")
         return ans
 
@@ -816,33 +960,7 @@ class PhotoBuild(SG.Build):
         was_playing = not s.paused
         try:
             note = f"\n\nA note from the person who took the photo: {self.note}" if self.note else ""
-            if SPLIT:
-                title, objs = self._ask_split(note)
-            else:
-                answer = self._ask("Rebuild the place in this photo as a sim-ready MuJoCo scene." + note, "high")
-                title, objs = parse_scene(answer)
-            if self.stop:
-                return self._end("stopped")
-            self.title = self.title or title
-            if not objs:
-                raise ModelError("the model's answer had no objects in it")
-            self.counts["built"] = self.counts["total"] = len(objs)
-            self.phase = "test"
-            from concurrent.futures import ThreadPoolExecutor
-            lock = threading.Lock()
-
-            def make(o):                # objects are tested side by side: a fix waits on the model
-                if self.stop:
-                    return None
-                self.now = o["name"]
-                self.ostate[o["name"].lower()] = "testing"
-                got = self._make(o)
-                self.ostate[o["name"].lower()] = "ready" if got else "failed"
-                with lock:
-                    self.counts["tested"] += 1
-                return got
-            with ThreadPoolExecutor(max_workers=FIX_AT_ONCE) as pool:
-                ready = [g for g in pool.map(make, objs) if g]
+            ready = self._cousin(note) if self.cousin else self._exact(note)
             if self.stop:
                 return self._end("stopped")
             if not ready:
@@ -880,6 +998,134 @@ class PhotoBuild(SG.Build):
             s.zone = []
             if was_playing and self.phase in ("done", "stopped", "error"):
                 s.play()
+
+    def _exact(self, note: str) -> list[dict]:
+        """Everything made by the model in one answer (or split mode), then each object tested."""
+        if SPLIT:
+            title, objs = self._ask_split(note)
+        else:
+            answer = self._ask("Rebuild the place in this photo as a sim-ready MuJoCo scene." + note, "high")
+            title, objs = parse_scene(answer)
+        if self.stop:
+            return []
+        self.title = self.title or title
+        if not objs:
+            raise ModelError("the model's answer had no objects in it")
+        self.counts["built"] = self.counts["total"] = len(objs)
+        self.phase = "test"
+        from concurrent.futures import ThreadPoolExecutor
+        lock = threading.Lock()
+
+        def make(o):                # objects are tested side by side: a fix waits on the model
+            if self.stop:
+                return None
+            self.now = o["name"]
+            self.ostate[o["name"].lower()] = "testing"
+            got = self._make(o)
+            self.ostate[o["name"].lower()] = "ready" if got else "failed"
+            with lock:
+                self.counts["tested"] += 1
+                if got:
+                    self.counts["made"] += 1
+            return got
+        with ThreadPoolExecutor(max_workers=FIX_AT_ONCE) as pool:
+            return [g for g in pool.map(make, objs) if g]
+
+    def _cousin_text(self, full: str):
+        """The match answer while it streams: the names it has written so far."""
+        self.answer = full
+        self.last_heard = time.time()
+        if self.phase == "look":
+            self.phase = "measure"
+        m = re.search(r'"title"\s*:\s*"([^"]*)"', full)
+        if m:
+            self.title = m.group(1)[:60]
+        names = re.findall(r'"name"\s*:\s*"([^"]*)"', full)
+        if names:
+            self.named = names[:MAX_OBJECTS + 12]
+
+    def _cousin(self, note: str) -> list[dict]:
+        """A digital cousin: one answer matches every object in the photo to the library (or
+        "make"); walls are built here as boxes; what the library lacks is made by the model, up to
+        SG.MAKE_AT_ONCE side by side, each tested (and fixed) as in _make. Every object keeps the
+        spot, height and turn the model measured in the photo."""
+        from concurrent.futures import ThreadPoolExecutor
+        rows = _library_rows()
+        system = COUSIN_SYSTEM.format(library=library_text(rows), max_made=SG.MAX_MADE)
+        ans = self._ask(COUSIN_ASK + note, "high", on_text=self._cousin_text, system=system)
+        if self.stop:
+            return []
+        title, walls, objs = clean_cousin(SG.parse_json(ans), rows)
+        self.title = self.title or title
+        if not walls and not objs:
+            raise ModelError("the model's answer had no objects in it")
+        self.named = [w["name"] for w in walls] + [o["name"] for o in objs]
+        self.counts["total"] = len(self.named)
+        ready = []
+        for w in walls:
+            got = self._wall(w)
+            self.ostate[w["name"].lower()] = "ready" if got else "failed"
+            if got:
+                ready.append(got)
+        for o in objs:
+            if o["item"]:
+                self.ostate[o["name"].lower()] = "library"
+                self.counts["library"] += 1
+                ready.append(o)
+        wants = [o for o in objs if not o["item"]]
+        for o in wants[SG.MAX_MADE:]:
+            self.ostate[o["name"].lower()] = "failed"
+            self.skipped.append(o["name"])
+        wants = wants[:SG.MAX_MADE]
+        self.expected = len(wants)
+        self.phase = "build"
+        others = [o["name"] for o in objs]
+        lock = threading.Lock()
+
+        def one(w):
+            if self.stop:
+                return None
+            self.now = w["name"]
+            self.ostate[w["name"].lower()] = "making"
+            want = {"name": w["name"], "kind": "furniture" if w["kind"] == "fixed" else "object", "size": w["want"],
+                    "looks": w["looks"], "moves": w["moves"]}
+            ask = (SG.make_messages(self.note or "a photo of a real place", title, [want], [n for n in others if n != w["name"]])
+                   + "\n\n" + COUSIN_MAKE.format(name=w["name"].replace('"', "'")))
+            got = None
+            try:
+                made = parse_scene(self._ask(ask, "high", on_text=lambda t: setattr(self, "last_heard", time.time()),
+                                             system=SG.MAKE_SYSTEM))[1]
+            except ModelError as e:
+                self._think(f"\n\n**Couldn't make the {w['name'].lower()}**: {e}")
+                made = []
+            o = next((x for x in made if x["name"].strip().lower() == w["name"].lower()), made[0] if made else None)
+            if o and o["xml"]:
+                self.ostate[w["name"].lower()] = "testing"
+                got = self._make({**o, "name": w["name"], "kind": w["kind"], "x": w["x"], "y": w["y"], "z": w["z"],
+                                  "yaw": w["yaw"]})
+            elif w["name"] not in self.skipped:
+                self.skipped.append(w["name"])
+            self.ostate[w["name"].lower()] = "ready" if got else "failed"
+            with lock:
+                self.counts["built"] += 1
+                if got:
+                    self.counts["made"] += 1
+            return got
+        with ThreadPoolExecutor(max_workers=SG.MAKE_AT_ONCE) as pool:
+            ready += [g for g in pool.map(one, wants) if g]
+        return ready
+
+    def _wall(self, w: dict) -> dict | None:
+        """A wall from the cousin's answer: one plain box, fixed, built here (no model call)."""
+        try:
+            xml = AI.clean(wall_xml(w))
+            size, frame, mass = AI.measure(xml)
+            uid = AI.register(w["name"], xml, True, size, frame, mass)
+        except AI.Bad as e:
+            print("could not build a wall:", e)
+            return None
+        return {"name": w["name"], "kind": "fixed", "item": uid, "fixed": True, "size": size,
+                "x": w["x"], "y": w["y"], "z": w["z"], "yaw": w["yaw"]}
 
     def _ask_split(self, note: str) -> tuple[str, list[dict]]:
         """The plan first, then the builders at the same time; their objects in the plan's order."""
@@ -1057,6 +1303,12 @@ def _fake_stream(b: PhotoBuild, text: str, on_text=None) -> str:
     if text.startswith("Your object"):
         return ""
     _, objs = parse_scene(FAKE_SCENE)
+    if text.startswith(COUSIN_ASK):
+        return fake_cousin()
+    if text.startswith("Make this object"):
+        want = re.search(r'^1\. name="([^"]*)"', text, re.M).group(1)
+        return '<scene title="Objects" objects="1">' + "".join(
+            o["block"] for o in objs if o["name"] == want) + "</scene>"
     if text.startswith("Plan a sim-ready"):
         return '<plan title="Small kitchen">' + "".join(
             f'<item name="{o["name"]}" kind="{o["kind"]}" x="{o["x"]}" y="{o["y"]}" z="{o["z"]}" yaw="0" '
@@ -1076,3 +1328,20 @@ def _fake_stream(b: PhotoBuild, text: str, on_text=None) -> str:
         on_text(out)
         time.sleep(delay)
     return out
+
+
+def fake_cousin() -> str:
+    """A pretend match answer: a wall, the counter from the library when it has furniture (made
+    otherwise), the microwave and mug to make."""
+    rows = _library_rows()
+    furn = next((c["id"] for c in rows if c["fixed"]), "make")
+    return "Inventory: a wall, a counter, a microwave and a mug.\n" + json.dumps({
+        "title": "Small kitchen",
+        "walls": [{"name": "Wall (back)", "x": 0, "y": 2.2, "z": 0, "w": 2.0, "d": 0.12, "h": 2.4, "yaw": 0,
+                   "color": [0.9, 0.9, 0.86]}],
+        "objects": [{"name": "Counter", "match": furn, "kind": "fixed", "x": 0, "y": 1.5, "z": 0, "yaw": 0,
+                     "size": [1.2, 0.6, 0.9], "looks": "light wood", "moves": "a drawer"},
+                    {"name": "Microwave", "match": "make", "kind": "fixed", "x": 0.25, "y": 1.5, "z": 0.9, "yaw": 0,
+                     "size": [0.5, 0.36, 0.28], "looks": "steel, black door", "moves": "door"},
+                    {"name": "Mug", "match": "make", "kind": "loose", "x": -0.3, "y": 1.4, "z": 0.9, "yaw": 0,
+                     "size": [0.08, 0.08, 0.1], "looks": "blue", "moves": "none"}]})
