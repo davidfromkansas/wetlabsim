@@ -138,10 +138,10 @@ class _Sess:
         self.unsent = {}
 
 
-def _build(tmp_path, sim):
+def _build(tmp_path, sim, cousin=False):
     rec = PS.keep_photo("feedbeef", _photo(), tmp_path)
     assert (tmp_path / rec["file"]).exists()
-    return PS.PhotoBuild(sim, _Sess(), _photo(), "", "claude-fable-5-2", False, rec)
+    return PS.PhotoBuild(sim, _Sess(), _photo(), "", "claude-fable-5-2", False, rec, cousin=cousin)
 
 
 def test_photo_build_puts_a_settled_scene_down(tmp_path):
@@ -327,3 +327,82 @@ def test_split_items_mixes_big_and_small():
     groups = PS.split_items(items)
     assert len(groups) == 3 and sum(len(g) for g in groups) == 20
     assert {g[0]["name"] for g in groups} == {"20", "19", "18"}
+
+
+# ------------------------------------------------------------------ digital cousin (the default)
+def _counter_row():
+    """A stand-in library object (the library's files aren't on every test machine): the fake
+    scene's counter, registered as an AI-made item, listed as the library's one piece of furniture."""
+    o = next(x for x in PS.parse_scene(PS.FAKE_SCENE)[1] if x["name"] == "Counter")
+    xml = AI.clean(o["xml"])
+    size, frame, mass = AI.measure(xml)
+    uid = AI.register("Kitchen counter", xml, True, size, frame, mass)
+    return {"id": uid, "tab": "Furniture", "label": "Kitchen counter", "fixed": True, "size": size,
+            "soft": False, "cat": ["Kitchen", "Counters"]}
+
+
+def test_cousin_is_the_default():
+    from playground.sim import PlaygroundSim
+    rec = {"id": "c0ffee00"}
+    b = PS.PhotoBuild(PlaygroundSim(placed=[], stations=[]), _Sess(), _photo(), "", "claude-fable-5-2", False, rec)
+    assert b.cousin and b.status()["cousin"]
+
+
+def test_cousin_uses_the_library_and_makes_only_what_it_lacks(tmp_path, monkeypatch):
+    from playground.sim import PlaygroundSim
+    row = _counter_row()
+    monkeypatch.setattr(PS, "_library_rows", lambda: [row])
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s, cousin=True)
+    b._run()
+    st = b.status()
+    assert st["phase"] == "done", st
+    assert st["counts"]["library"] == 1 and st["counts"]["made"] == 2 and not st["skipped"], st
+    assert st["counts"]["placed"] == 4                     # the wall, the counter, the microwave, the mug
+    asks = [a for a in b.answers if a.startswith("===== asked: Make this object")]
+    assert len(asks) == 2                                  # only the two the library lacks were made
+    assert any(p.item == row["id"] for p in s.placed)      # the library's counter is in the scene
+    labels = {catalog.item(p.item)["label"] for p in s.placed}
+    assert {"Wall (back)", "Microwave", "Mug"} <= labels
+    states = {r["name"]: r["state"] for r in st["rows"]}
+    assert states["Counter"] == "ok" and states["Wall (back)"] == "ok"
+    for _ in range(int(2.0 / s.m.opt.timestep)):
+        mujoco.mj_step(s.m, s.d)
+    mug = next(p for p in s.placed if catalog.item(p.item)["label"] == "Mug")
+    assert s.d.xpos[s.m.body(f"obj_{mug.uid}").id][2] > 0.5    # on the counter, not on the floor
+    b.undo()
+    assert not s.placed
+
+
+def test_cousin_with_no_match_makes_it(tmp_path, monkeypatch):
+    from playground.sim import PlaygroundSim
+    monkeypatch.setattr(PS, "_library_rows", lambda: [])
+    b = _build(tmp_path, PlaygroundSim(placed=[], stations=[]), cousin=True)
+    b._run()
+    st = b.status()
+    assert st["phase"] == "done", st
+    assert st["counts"]["library"] == 0 and st["counts"]["made"] == 3
+
+
+def test_clean_cousin_keeps_to_the_library_and_turns_plus_y_fronts(monkeypatch):
+    rows = [{"id": "countertop", "label": "Countertop", "fixed": True, "size": [1.0, 0.6, 0.9]},
+            {"id": "mug", "label": "Mug", "fixed": False, "size": [0.1, 0.1, 0.1]}]
+    title, walls, objs = PS.clean_cousin({"title": "K", "walls": [{"name": "Wall", "w": 3, "h": 2.5, "x": 1},
+                                                                   {"name": "tiny", "w": 0.01, "h": 2}],
+                                          "objects": [{"name": "Counter", "match": "countertop", "yaw": 0},
+                                                      {"name": "Mug", "match": "unicorn"},
+                                                      {"name": "Mug", "match": "make"},
+                                                      {"name": "Kettle", "match": "make", "size": [0.2, 0.2, 0.25]}]},
+                                         rows)
+    assert title == "K" and len(walls) == 1 and walls[0]["d"] == 0.12
+    assert [o["name"] for o in objs] == ["Counter", "Mug", "Mug 2", "Kettle"]
+    assert objs[0]["item"] == "countertop" and abs(objs[0]["yaw"] - math.pi) < 1e-9    # front faces +y
+    assert objs[1]["item"] == "mug" and not objs[1]["fixed"]      # an unknown id, but its name is a library label
+    assert objs[3]["item"] is None and objs[3]["want"] == [0.2, 0.2, 0.25]
+
+
+def test_cousin_prompt_lists_the_library():
+    rows = [{"id": "mug", "label": "Mug", "fixed": False, "size": [0.1, 0.08, 0.1], "cat": ["Kitchen", "Cups"]}]
+    t = PS.library_text(rows)
+    assert t == "- mug: Mug | Kitchen > Cups | 10x8x10 cm | object"
+    assert "{" not in PS.COUSIN_SYSTEM.format(library=t, max_made=15).split("Answer with JSON")[0]

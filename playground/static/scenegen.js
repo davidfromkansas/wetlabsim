@@ -49,6 +49,9 @@ body.sgOpen .emptyfloor,body.sgPanel .emptyfloor{display:none!important}
 #sgCard .pc small{display:block;font-weight:500;color:#6B7280}
 #sgCard .pc button{width:26px;height:26px;border:0;border-radius:7px;background:none;color:#6B7280;cursor:pointer;display:flex;align-items:center;justify-content:center}
 #sgCard .pc button:hover{background:#E5E7EB;color:#111827}
+#sgCard .pcx{display:flex;align-items:center;gap:8px;margin:6px 16px 0 48px;font:500 12px Inter,sans-serif;color:#374151;cursor:pointer}
+#sgCard .pcx input{width:14px;height:14px;margin:0;accent-color:#2563EB;cursor:pointer}
+#sgCard .pcx small{color:#9CA3AF;font-weight:500;margin-left:4px}
 #sgCard .sgTl{display:flex;align-items:center;gap:6px;padding:6px 12px 12px 12px;position:relative}
 #sgCard .sgTl .sp{flex:1}
 #sgCard .ib{width:34px;height:34px;border-radius:9px;border:0;background:none;color:#4B5563;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 120ms ease-out}
@@ -332,9 +335,12 @@ ${can || !G.loaded ? '' : `<div class="empty"><span><b>Connect an AI model to bu
 function photoChip() {
   const pc = document.getElementById('sgPc');
   if (!pc) return;
-  pc.innerHTML = G.photo ? `<div class="pc"><img src="${G.photo.url}" alt="Your photo"><span>${e(G.photo.name)}<small>The AI rebuilds everything it sees. You add robots after.</small></span><button id="sgPhX" aria-label="Remove the photo">${XS}</button></div>` : '';
+  pc.innerHTML = G.photo ? `<div class="pc"><img src="${G.photo.url}" alt="Your photo"><span>${e(G.photo.name)}<small>${G.exact ? 'The AI makes everything it sees. You add robots after.' : 'Built from our library, the AI makes what’s missing. You add robots after.'}</small></span><button id="sgPhX" aria-label="Remove the photo">${XS}</button></div>
+<label class="pcx"><input type="checkbox" id="sgExact"${G.exact ? ' checked' : ''}><span>Make everything with AI <small>slower, closer to the photo’s exact shapes</small></span></label>` : '';
   const x = document.getElementById('sgPhX');
   if (x) x.onclick = () => { G.photo = null; draw(); };
+  const ex = document.getElementById('sgExact');
+  if (ex) ex.onchange = () => { G.exact = ex.checked; photoChip(); };
 }
 function lists() {
   const box = document.getElementById('sgLists'), foot = document.getElementById('sgFoot'), go = document.getElementById('sgGo');
@@ -428,7 +434,7 @@ async function go() {
   if (!G.photo && G.sel >= 0 && rec[G.sel]) G.prompt = rec[G.sel];
   const from = card.getBoundingClientRect();
   if (G.photo) {
-    G.last = {kind: 'photo', body: {photo: G.photo.data, note: G.prompt.trim(), model: G.model}};
+    G.last = {kind: 'photo', body: {photo: G.photo.data, note: G.prompt.trim(), model: G.model, exact: !!G.exact}};
     G.photoUrl = G.photo.url;
   } else {
     if (!G.prompt.trim()) return;
@@ -561,9 +567,9 @@ function barBusy(b, text, ct) {
 }
 function barRest() { bar.classList.remove('busy'); bar.innerHTML = REST(); }
 
-const STATE = {plan: 'Planned', now: 'Putting down…', ok: 'Landed', bad: 'Didn’t fit', waiting: 'Waiting', making: 'Making…', testing: 'Physics test…', fixing: 'Fixing…', ready: 'Passed', failed: 'Didn’t pass', done: 'Passed'};
+const STATE = {plan: 'Planned', now: 'Putting down…', ok: 'Landed', bad: 'Didn’t fit', waiting: 'Waiting', making: 'Making…', testing: 'Physics test…', fixing: 'Fixing…', ready: 'Passed', failed: 'Didn’t pass', done: 'Passed', library: 'From the library'};
 const badge = (st) => st === 'now' || st === 'making' || st === 'testing' || st === 'fixing' ? ring(12)
-  : st === 'ok' || st === 'ready' || st === 'done' ? `<span class="ok">${ic('check', 12, '#16A34A', 3)}</span>`
+  : st === 'ok' || st === 'ready' || st === 'done' || st === 'library' ? `<span class="ok">${ic('check', 12, '#16A34A', 3)}</span>`
   : st === 'bad' || st === 'failed' ? ic('x', 12, '#DC2626', 2.6) : st === 'plan' ? '<span class="dot"></span>' : '';
 
 // One row per thing: its kind, name and where it is. A thing with a spot on the floor lights its
@@ -655,7 +661,9 @@ function drawPhoto(b) {
   const at = ['look', 'measure', 'build', 'test', 'place', 'check'].indexOf(b.phase);
   const writing = b.phase === 'look' && b.steps > 0 && b.quiet > 40;   // Codex on a ChatGPT sign-in sends nothing while it writes
   const step = b.phase === 'look' ? [writing ? 'Writing the scene' : 'Looking at the photo', b.elapsed > 20 ? mmss(b.elapsed) : '']
-    : b.phase === 'measure' ? ['Measuring sizes', ''] : b.phase === 'build' ? ['Building each object', `${c.built} of ${b.expected || '?'}`]
+    : b.phase === 'measure' ? [b.cousin ? 'Measuring and matching to our library' : 'Measuring sizes', b.cousin && rowsL.length ? `${rowsL.length} found` : '']
+    : b.phase === 'build' && b.cousin ? [`Making ${b.expected === 1 ? 'an object' : `${b.expected} objects`} our library doesn’t have`, `${c.built} of ${b.expected}`]
+    : b.phase === 'build' ? ['Building each object', `${c.built} of ${b.expected || '?'}`]
     : b.phase === 'test' ? ['Testing each object in physics and how it looks', `${c.tested} of ${total}`]
     : b.phase === 'check' ? ['Comparing the scene with your photo', ''] : ['Putting it in your session', `${c.placed} of ${total - (b.skipped || []).length}`];
   barBusy(b, `Building ${name.replace(/^./, x => x.toLowerCase())}`, step[1]);
@@ -691,7 +699,7 @@ function drawEnd(b) {
 <div class="acts">${undo}<button class="gb p" id="sgOk">Done</button></div>`;
   } else {
     html = `<div class="res"><span class="ri" style="background:#FEF2F2">${ic('alert', 16, '#DC2626')}</span><div><b>Couldn't build the scene</b><p>${e(cap(b.error || 'something went wrong'))}.</p></div></div>
-${(b.skipped || []).length ? `<div class="skip">${ic('info', 14, '#9CA3AF')}<span>${b.photo ? 'Failed the physics test' : 'Left out'}: ${e(b.skipped.join(', '))}</span></div>` : ''}
+${(b.skipped || []).length ? `<div class="skip">${ic('info', 14, '#9CA3AF')}<span>${b.photo && !b.cousin ? 'Failed the physics test' : 'Left out'}: ${e(b.skipped.join(', '))}</span></div>` : ''}
 <div class="acts">${undo}<button class="gb" id="sgOk">Close</button>${G.last ? `<button class="gb p" id="sgRetry">${ic('retry', 14)}Try again</button>` : ''}</div>`;
   }
   prog.innerHTML = html;
@@ -714,7 +722,8 @@ async function undoBuild(b) {
 // ------------------------------------------------ done: a pill above the menu bar
 function ready(b) {
   const sk = b.skipped || [];
-  const what = b.photo ? `${b.objects} object${b.objects === 1 ? '' : 's'}` : b.task ? 'Task filled in' : '';
+  const what = b.photo && b.cousin && (b.counts || {}).library ? `${b.counts.library} from the library, ${b.counts.made || 0} made by AI`
+    : b.photo ? `${b.objects} object${b.objects === 1 ? '' : 's'}` : b.task ? 'Task filled in' : '';
   done.innerHTML = `${ic('check', 16, '#4ADE80', 2.6)}<span class="t">${e(b.title || 'Your scene')} is ready${what ? ` <small>· ${e(what)}</small>` : ''}${sk.length ? ` <small>· left out ${e(sk.slice(0, 2).join(', '))}${sk.length > 2 ? '…' : ''}</small>` : ''}</span><button id="sgDUndo">${ic('undo', 13)}Undo</button><button class="x" id="sgDX" aria-label="Close">${XS}</button>`;
   done.classList.add('open');
   document.getElementById('sgDUndo').onclick = () => undoBuild(b);
