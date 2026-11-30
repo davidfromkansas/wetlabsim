@@ -49,7 +49,7 @@ body.sgOpen .emptyfloor,body.sgPanel .emptyfloor{display:none!important}
 #sgCard .pc small{display:block;font-weight:500;color:#6B7280}
 #sgCard .pc button{width:26px;height:26px;border:0;border-radius:7px;background:none;color:#6B7280;cursor:pointer;display:flex;align-items:center;justify-content:center}
 #sgCard .pc button:hover{background:#E5E7EB;color:#111827}
-#sgCard .pcx{display:flex;align-items:center;gap:8px;margin:6px 2px 0;font:500 12px Inter,sans-serif;color:#374151;cursor:pointer}
+#sgCard .pcx{display:flex;align-items:center;gap:8px;margin:6px 16px 0 48px;font:500 12px Inter,sans-serif;color:#374151;cursor:pointer}
 #sgCard .pcx input{width:14px;height:14px;margin:0;accent-color:#2563EB;cursor:pointer}
 #sgCard .pcx small{color:#9CA3AF;font-weight:500;margin-left:4px}
 #sgCard .sgTl{display:flex;align-items:center;gap:6px;padding:6px 12px 12px 12px;position:relative}
