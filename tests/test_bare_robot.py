@@ -45,11 +45,12 @@ def test_arm_on_another_stations_table():
     # on top of the other robot's base: no
     rx, ry, _ = tst.to_world(*tst.robot_xy)
     assert not sim.robot_spot("franka", rx, ry)["valid"]
-    # half over the table's edge: no
+    # half over the table's edge: allowed, it sits at the table's top
     sx, _ = tst.footprint()
     ex, ey, _ = tst.to_world(sx / 2, 0.3)
-    bad = sim.robot_spot("franka", ex, ey)
-    assert not bad["valid"] and "edge" in bad["reason"]
+    edge = sim.robot_spot("franka", ex, ey)
+    assert edge["valid"], edge["reason"]
+    assert abs(edge["ground"] - tst.top) < 0.01
     # moving that station carries the robot standing on its table along
     sim.move_station(t, (0.0, 2.0))
     assert abs(sim.station(uid).pos[1] - (spot["pos"][1] + 2.0)) < 1e-6
