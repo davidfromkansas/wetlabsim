@@ -1409,8 +1409,6 @@ class PlaygroundSim(Sim):
         out.update(ground=round(float(ground), 4) if ground >= 0.01 else 0.0, surface=surface)
         if probe.standing and ground >= 0.02:
             return {**out, "reason": f"the {WS.ROBOTS[robot]['name']} stands on the floor"}
-        if ground - min(zs) > 0.02:
-            return {**out, "reason": f"it would hang over the edge of {surface}: put it fully on it or off it"}
         for p in self.placed:          # loose things lying where the base would go
             if catalog.item(p.item)["fixed"] or not (ground - 0.05 < p.pos[2] < ground + 0.5):
                 continue
