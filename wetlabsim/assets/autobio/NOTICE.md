@@ -56,6 +56,9 @@ The files are unchanged; only the rack meshes were renamed.
 models at the same commit (`autobio/model/object` and `autobio/model/instrument`, with their
 meshes and textures from `autobio/assets`): pipette tip, 24-slot tip box, 96-well PCR plate,
 10 ml tube, 1.5 ml open tube, 1.8 ml cryovial, Eppendorf 5430 centrifuge, Tiangen mini
-centrifuge, Bio-Rad C1000 thermal cycler, Eppendorf ThermoMixer C and Vortex-Genie 2. The
+centrifuge, Bio-Rad C1000 thermal cycler, Eppendorf ThermoMixer C, Vortex-Genie 2, and (added
+Dec 2026) the 50 ml tube without its cap, the pipette with its moving plunger button, tip
+ejector and volume knob (`pipette.gen.xml`, without the tip it attaches), and the Eppendorf
+5910 Ri floor centrifuge with its swing-bucket rotor. The
 shapes, collision shapes, masses and joints are AutoBio's; its MuJoCo plugins (click-stop knobs,
 screw threads) are left out.

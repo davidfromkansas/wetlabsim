@@ -48,7 +48,11 @@ MODELS = {
     "thermal_cycler": ("instrument/thermal_cycler_biorad_c1000.xml", False),
     "thermomixer": ("instrument/thermal_mixer_eppendorf_c.xml", False),
     "vortex_mixer": ("instrument/vortex_mixer_genie_2.xml", False),
+    "tube_50ml_open": ("object/centrifuge_50ml.gen.xml", True),
+    "pipette_moving": ("object/pipette.gen.xml", False),
+    "centrifuge_5910": ("instrument/centrifuge_eppendorf_5910_ri.xml", False),
 }
+HARD_STOP = ([0.005, 1.0], [0.99, 0.999, 0.001, 0.5, 2.0])
 # AutoBio's own preprocessor names meshes "stl:name" and refers to them as "name:"
 _NAME = re.compile(r"^(stl|obj):")
 
@@ -60,12 +64,13 @@ def fetch(src: pathlib.Path) -> pathlib.Path:
         subprocess.run(["git", "clone", "-q", "--filter=blob:none", "--no-checkout", REPO, str(src)], check=True)
         subprocess.run(["git", "-C", str(src), "checkout", "-q", COMMIT, "--", "autobio/model",
                         "autobio/assets/container", "autobio/assets/rack/tip_box_24slot_vis",
-                        "autobio/assets/instrument"], check=True)
+                        "autobio/assets/instrument", "autobio/assets/tool"], check=True)
     return src / "autobio"
 
 
 def _clean(path: pathlib.Path, root: pathlib.Path) -> str:
-    """The model as stock MuJoCo loads it: without AutoBio's plugins, its controls and sensors."""
+    """The model as stock MuJoCo loads it: without AutoBio's plugins, its controls and sensors,
+    and without other models it attaches (the pipette's tip is its own library item)."""
     text = re.sub(r"^<\?xml[^>]*\?>", "", path.read_text().lstrip())   # (one file's declaration has a typo)
     r = ET.fromstring(text)
     comp = r.find("compiler")
@@ -77,7 +82,7 @@ def _clean(path: pathlib.Path, root: pathlib.Path) -> str:
             r.remove(el)
     for parent in r.iter():
         for el in list(parent):
-            if el.tag == "plugin" or (el.tag == "geom" and el.get("type") == "sdf") \
+            if el.tag in ("plugin", "model", "attach") or (el.tag == "geom" and el.get("type") == "sdf") \
                     or (el.tag == "mesh" and el.find("plugin") is not None):
                 parent.remove(el)
     for el in r.iter("mesh"):
@@ -251,11 +256,18 @@ def build(id_: str, root: pathlib.Path) -> dict:
                       "pos": np.round(m.jnt_pos[j], 6).tolist(), "axis": np.round(m.jnt_axis[j], 6).tolist()}
                 if m.jnt_limited[j]:
                     jt["range"] = np.round(m.jnt_range[j], 5).tolist()
+                    # a hard end stop (MuJoCo's solref/solimp, the values of our caps' welds): with
+                    # MuJoCo's defaults a limit is as soft as its part is light, and the pipette's 1.5 g
+                    # button went 5 cm past its 8 mm stop when pressed with 10 N
+                    jt["solreflimit"], jt["solimplimit"] = HARD_STOP
                 da = m.jnt_dofadr[j]
                 for key, val in (("damping", m.dof_damping[da]), ("stiffness", m.jnt_stiffness[j]),
                                  ("frictionloss", m.dof_frictionloss[da]), ("armature", m.dof_armature[da])):
                     if val:
                         jt[key] = round(float(val), 6)
+                if m.jnt_stiffness[j] and m.qpos_spring[m.jnt_qposadr[j]]:
+                    # the spring's rest position (a pipette's buttons are pushed up against their stop)
+                    jt["springref"] = round(float(m.qpos_spring[m.jnt_qposadr[j]]), 6)
                 rec["joint"] = jt
                 rec["collide"] = False
             else:

@@ -252,6 +252,8 @@ its authors; see `wetlabsim/assets/autobio/NOTICE.md`.
 | Cryovial, 1.8 ml | Lab & Medical | AutoBio (credit in NOTICE.md) | [`cryovial_1-8ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | 10 ml tube | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_10ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | 1.5 ml open tube | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_1500ul_no_lid`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 50 ml tube, no cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_50ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Pipette, working buttons | Lab & Medical | AutoBio (credit in NOTICE.md) | [`pipette.gen`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | Otoscope | Lab & Medical | NVIDIA SimReady | [`device_otoscope_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/device_otoscope_a01) |
 | Blood pressure monitor | Lab & Medical | NVIDIA SimReady | [`device_blood_pressure_monitor_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/device_blood_pressure_monitor_a01) |
 | Vein finder | Lab & Medical | NVIDIA SimReady | [`device_vein_finder_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/device_vein_finder_a01) |
@@ -265,6 +267,7 @@ its authors; see `wetlabsim/assets/autobio/NOTICE.md`.
 | Thermal cycler | Lab equipment | AutoBio (credit in NOTICE.md) | [`thermal_cycler_biorad_c1000`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | Thermal mixer | Lab equipment | AutoBio (credit in NOTICE.md) | [`thermal_mixer_eppendorf_c`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | Vortex mixer | Lab equipment | AutoBio (credit in NOTICE.md) | [`vortex_mixer_genie_2`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Floor centrifuge (swing buckets) | Lab equipment | AutoBio (credit in NOTICE.md) | [`centrifuge_eppendorf_5910_ri`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | Hot air oven | Furniture | QUIKTECH SimReady | [`qt_lab_000005`](https://huggingface.co/datasets/quiktech/SimReady-Assets/tree/main/qt_lab_000005) |
 | Laminar flow cabinet | Furniture | QUIKTECH SimReady | [`qt_lab_000012`](https://huggingface.co/datasets/quiktech/SimReady-Assets/tree/main/qt_lab_000012) |
 | Chest of drawers | Furniture | ForgeCAD SimReady | [`chest_of_drawers`](https://huggingface.co/datasets/ForgeCAD/simready-assets/tree/main/chest_of_drawers) |

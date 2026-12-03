@@ -877,6 +877,8 @@ def _add_jointed(world: mujoco.MjSpec, p: Placed, meta: dict, fixed: bool, mesh_
             for k in ("damping", "stiffness"):     # MuJoCo's linear coefficient
                 if k in j:
                     getattr(jt, k)[0] = j[k]
+            if "springref" in j:                    # the spring's rest position, as the asset states it
+                jt.springref = j["springref"]
             dr = drive(j)            # the asset's drive: a spring toward its target, and a damper
             if "stiffness" in dr and "stiffness" not in j:
                 jt.stiffness[0] = dr["stiffness"]
