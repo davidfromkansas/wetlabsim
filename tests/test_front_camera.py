@@ -1,0 +1,92 @@
+"""A one-arm robot's front camera (playground/world.py front_pose): a fixed MuJoCo camera behind
+and above the robot that looks past it across its work area, like AutoBio's and DROID's fixed
+"global" camera. It sees what the straight-down overhead camera can miss (an incubator at the
+far end of the bench)."""
+import math
+
+import mujoco
+import numpy as np
+
+from playground import libero as LB
+from playground import world as W
+from playground.sim import PlaygroundSim
+from wetlabsim.robot_api import GET_PATHS
+
+
+def _lab(starter=False):
+    sim = PlaygroundSim(stations=[])
+    uid = sim.add_station("franka", (0, 0), 0.0, "table", starter=starter)
+    return sim, uid
+
+
+def _cam_in_station(sim, st, name):
+    """The camera's position and the way it looks, in the station's frame."""
+    mujoco.mj_forward(sim.m, sim.d)
+    cid = sim.m.camera(name).id
+    p = sim.d.cam_xpos[cid]
+    look = -sim.d.cam_xmat[cid].reshape(3, 3)[:, 2]          # a MuJoCo camera looks along its -z
+    lx, ly = st.to_local(p[0], p[1])
+    c, s = math.cos(st.yaw), math.sin(st.yaw)
+    return (lx, ly, p[2]), (c * look[0] + s * look[1], -s * look[0] + c * look[1], look[2])
+
+
+def test_one_arm_robot_has_a_front_camera():
+    sim, uid = _lab()
+    arm, st = sim.arms[uid], sim.station(uid)
+    assert arm.P["cameras"]["front"] == st.prefix + "front"
+    (x, y, z), (lx, ly, lz) = _cam_in_station(sim, st, st.prefix + "front")
+    rx, ry = st.robot_xy
+    assert x < rx - 0.3 and abs(y - ry) < 0.01           # behind the robot
+    assert z > st.mount_z + 0.5                          # above its shoulder
+    assert lx > 0.7 and lz < -0.3                        # looking ahead across the table, and down
+    cal = arm.calibration()
+    assert cal["front"]["pose_frame"] == "base"
+    assert sim._robot_info(st)["front_cam"] is True
+    assert GET_PATHS.match("/camera/front.png") and GET_PATHS.match("/camera/front.rgbd.npz")
+
+
+def test_front_camera_follows_the_robot_to_the_end_of_its_table():
+    """A robot moved to the end of its table: its front camera looks along the table."""
+    sim, uid = _lab()
+    st = sim.station(uid)
+    _, sy = st.footprint()
+    x, y, _ = st.to_world(0.0, sy / 2 + 0.25)
+    sim.place_robot(uid, x, y, heading=st.yaw - math.pi / 2)
+    st = sim.station(uid)
+    (cx, cy, _), (lx, ly, _) = _cam_in_station(sim, st, st.prefix + "front")
+    assert cy > st.robot_xy[1] + 0.3                     # behind it, further off the table's end
+    assert ly < -0.7                                      # looking back along the table
+
+
+def test_front_camera_sees_an_incubator_the_overhead_misses():
+    """David's set-up: the robot at one end of the bench, an incubator at the other. The front
+    camera sees the incubator; the overhead camera, looking down by the robot, doesn't."""
+    sim, uid = _lab()
+    st = sim.station(uid)
+    _, sy = st.footprint()
+    x, y, _ = st.to_world(0.0, sy / 2 + 0.25)
+    sim.place_robot(uid, x, y, heading=st.yaw - math.pi / 2)
+    st = sim.station(uid)
+    ix, iy, _ = st.to_world(0.0, -sy / 2 + 0.35)
+    sim.placed.append(W.Placed("inc1", "lab_incubator", (ix, iy, st.top + 0.001), 0.0))
+    sim.rebuild()
+    m, d = sim.m, sim.d
+    mujoco.mj_forward(m, d)
+    inc = {b for b in range(m.nbody) if (m.body(b).name or "").startswith("obj_inc1")}
+    assert inc
+    seen = {}
+    with mujoco.Renderer(m, 240, 320) as r:
+        r.enable_segmentation_rendering()
+        for cam in ("front", "overhead"):
+            r.update_scene(d, camera=sim.arms[uid].P["cameras"][cam])
+            seg = r.render()
+            geoms = seg[..., 0][seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM)]
+            seen[cam] = int(np.isin(m.geom_bodyid[geoms], list(inc)).sum())
+    assert seen["front"] > 0.02 * 240 * 320, seen        # in plain view
+    assert seen["overhead"] < seen["front"], seen
+
+
+def test_libero_room_keeps_its_own_two_cameras():
+    sim = PlaygroundSim(stations=[])
+    uid = sim.add_station("franka", (0, 0), 0.0, "libero", task=LB.tasks()[0].id)
+    assert "front" not in sim.arms[uid].P["cameras"]

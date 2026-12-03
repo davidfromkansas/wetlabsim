@@ -25,8 +25,10 @@ robot = Robot()
 def look(camera: str = "overhead") -> list:
     """Take a photo with one of the robot's cameras and look at it.
 
-    camera: "overhead" (fixed above the bench, sees the whole work area) or
-    "wrist" (mounted on the gripper, looks where the fingers point). A two-arm
+    camera: "overhead" (fixed above the bench, sees the whole work area),
+    "front" (fixed behind and above the robot, looks past it across the work area;
+    one-arm robots in the Playground) or "wrist" (mounted on the gripper, looks where
+    the fingers point). A two-arm
     robot has its own: the ALOHA "overhead", "low", "left_wrist" and "right_wrist"; the
     FR3 Duo, the G1 humanoid and the RB-Y1 "head", "left_wrist" and "right_wrist".
     Returns the image plus the camera's calibration so you can relate pixels

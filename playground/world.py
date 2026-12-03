@@ -1160,6 +1160,36 @@ def overhead_pose(st: Station) -> tuple:
     return x, above
 
 
+FRONT_FOVY = 60            # degrees (vertical); the picture is 640 x 480
+FRONT_BACK = 0.45          # how far behind the robot's mount the front camera stands (m)
+FRONT_UP = 0.75            # and how high above the mount (m)
+
+
+def front_pose(st: Station, top: float) -> tuple:
+    """Where a one-arm robot's front camera stands and what it looks at: (position, target), in
+    the station's frame (x, y, z). Like the fixed "global" camera of AutoBio or DROID, it stands
+    behind and above the robot's shoulder and looks past the robot at its work area, so it sees
+    what the robot faces, out to the far end of its table (what the straight-down overhead
+    camera can miss). It looks toward the middle of the robot's table, or, with no table (or
+    the robot right over its middle), the way the robot faces."""
+    rx, ry = st.robot_xy
+    mz = st.mount_z
+    dx, dy = -rx, -ry                  # toward the table's middle (the station's origin)
+    dist = math.hypot(dx, dy)
+    if st.bare or dist < 0.15:
+        dx, dy, dist = math.cos(st.robot_turn), math.sin(st.robot_turn), 1.0
+    ux, uy = dx / dist, dy / dist
+    if st.floor_arm:                   # a big arm's: further back and higher, as its reach is
+        back, z = st.floor_arm["base"] + FRONT_BACK, top + 0.5 * st.floor_arm["above"]
+        ahead, tz = st.floor_arm["ahead"], top
+    elif st.bare:                      # no table: a little ahead of the robot, below its mount
+        back, z, ahead, tz = FRONT_BACK, mz + FRONT_UP, 0.6, max(mz - 0.3, 0.0)
+    else:
+        back, z = FRONT_BACK, max(mz, top) + FRONT_UP
+        ahead, tz = max(dist, 0.4), top
+    return ((rx - ux * back, ry - uy * back, z), (rx + ux * ahead, ry + uy * ahead, tz))
+
+
 def _add_libero(world: mujoco.MjSpec, st: Station):
     """A LIBERO station: its task's whole room (playground.libero.room_spec) at the station's
     place and turn, LIBERO's Franka where LIBERO mounts it, and LIBERO's cameras as the robot's
@@ -1186,7 +1216,7 @@ def libero_origin(st: Station):
 
 
 def add_station(world: mujoco.MjSpec, st: Station, cache: set):
-    """A station's table, its robot on it, and the robot's overhead and side cameras."""
+    """A station's table, its robot on it, and the robot's overhead, front and side cameras."""
     if st.libero:
         return _add_libero(world, st)
     if st.bare:                # no table: its cameras work out from its own mount
@@ -1206,6 +1236,8 @@ def add_station(world: mujoco.MjSpec, st: Station, cache: set):
         cx, above = overhead_pose(st)
         _camera(world, st.prefix + "overhead", st.to_world(cx, ry, top + above),
                 st.to_world(cx if st.floor_arm or st.bare else 0.0, ry, top), OVERHEAD_FOVY, up=(-c, -s_, 0))
+        (fx, fy, fz), (tx, ty, tz) = front_pose(st, top)
+        _camera(world, st.prefix + "front", st.to_world(fx, fy, fz), st.to_world(tx, ty, tz), FRONT_FOVY)
     if st.floor_arm:           # the audience's side view stands back to take the whole arm in
         k = st.floor_arm["gap"] / 0.55
         _camera(world, st.prefix + "side", st.to_world(rx + 1.2 * k, ry - 3.0 * k, 1.1 * k + 0.6),

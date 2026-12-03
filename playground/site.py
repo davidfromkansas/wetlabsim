@@ -30,11 +30,13 @@ What the datasheets can't tell you: how this particular robot is set up.
 
 ## Cameras
 
-Two RGB-D cameras, 640 x 480, colour and depth (metres along the camera's z axis). The
+Three RGB-D cameras, 640 x 480, colour and depth (metres along the camera's z axis). The
 calibration is in `cameras.json`:
 
 - `overhead`: fixed above and in front of the robot, looking down at the table. Its pose
   is given in the robot base frame.
+- `front`: fixed behind and above the robot's shoulder, looking past the robot across its
+  work area. Its pose is given in the robot base frame.
 - `wrist`: on the hand. Its pose is given in the TCP frame (hand-eye calibration).
 
 Poses use OpenCV camera axes (x right, y down, z forward); `rotation` maps camera
@@ -119,11 +121,13 @@ What the datasheets can't tell you: how this particular robot is set up.
 
 ## Cameras
 
-Two RGB-D cameras, 640 x 480, colour and depth (metres along the camera's z axis). The
+Three RGB-D cameras, 640 x 480, colour and depth (metres along the camera's z axis). The
 calibration is in `cameras.json`:
 
 - `overhead`: fixed high above the robot's work area, looking straight down. Its pose is given
   in the robot base frame.
+- `front`: fixed behind and above the robot, looking past it across its work area. Its pose is
+  given in the robot base frame.
 - `wrist`: on the tool, under its frame between the cups, looking the way the cups face. Its
   pose is given in the TCP frame (hand-eye calibration).
 
