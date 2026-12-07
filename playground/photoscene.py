@@ -412,9 +412,15 @@ def stream_for(provider: str):
 def _codex_stream(model, system, content, login, effort, on_think, on_text, stopped):
     """Through Codex on the person's ChatGPT plan: `codex exec --json -i photo.jpg`, whose event
     stream carries the model's reasoning summaries."""
-    prompt = system + "\n\n" + "\n\n".join(c["text"] for c in content if c["type"] == "text") + \
+    parts, imgs = [], []
+    for c in content:                    # the pictures go along as files, in order: say which is which
+        if c["type"] == "image":
+            imgs.append(base64.b64decode(c["source"]["data"]))
+            parts.append(f"(attached image {len(imgs)})")
+        else:
+            parts.append(c["text"])
+    prompt = system + "\n\n" + "\n\n".join(parts) + \
         "\n\nDon't run any commands or change any files: answer in the format above, as your final message."
-    imgs = [base64.b64decode(c["source"]["data"]) for c in content if c["type"] == "image"]
 
     seen: set = set()
     said: set = set()                    # thoughts shown, without spaces (both sources give each one)
