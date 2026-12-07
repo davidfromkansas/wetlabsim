@@ -158,7 +158,9 @@ def moving_parts(sim, uids) -> list[dict]:
                 rng = f"{math.degrees(lo):.0f}..{math.degrees(hi):.0f} deg" if kind == "hinge" else f"{lo:.2f}..{hi:.2f} m"
                 joints.append({"name": m.joint(j).name.split("__", 1)[-1], "type": kind, "range": rng})
         sweep = "none"
-        if joints:
+        if joints and not AI.is_ai(p.item):
+            sweep = "library"
+        elif joints:
             try:
                 AI.inspect(p.item)
                 sweep = "pass"
@@ -196,14 +198,17 @@ def judge(photo: bytes, pics: list[tuple[str, bytes]], objects: list[dict], chec
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--photo", required=True)
-    ap.add_argument("--name", required=True, help="lab or kitchen (picks the checklist)")
+    ap.add_argument("--photo", help="a reference photo (photo-to-scene)")
+    ap.add_argument("--prompt", help="or a request in words (prompt-to-scene)")
+    ap.add_argument("--name", required=True, help="lab or kitchen (picks the checklist), or a name for a prompt")
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--model", default="claude-fable-5-2")
     ap.add_argument("--judge-model", default="claude-opus-5-5")
     ap.add_argument("--out", default=os.path.expanduser("~/wetlabsim-runs/photo-dec7"))
     ap.add_argument("--no-judge", action="store_true")
     a = ap.parse_args()
+    if a.prompt:
+        return prompt_eval(a)
 
     from playground import photoscene as PS
     from playground import lookcheck as LC
@@ -287,6 +292,75 @@ def main():
                                                 "sweeps_failed", "grid_similarity", "checklist_score")}, indent=1))
     print("judge:", {k: j.get(k) for k in ("layout", "sizes", "colours", "overall")})
     print("gaps:", *j.get("biggest_gaps", []), sep="\n - ")
+    print("out:", out)
+
+
+JUDGE_PROMPT = """You judge a robot-playground scene built from a request in words. The pictures are renders \
+of the scene in MuJoCo (simple shapes, flat colours). The request was:
+
+{prompt}
+
+The scene contains (name: size w x d x h in m; moving parts):
+{objects}
+
+Score 0-10 each: fit (does it look like the place asked for, with what the request names), layout (sensible \
+places, on sensible surfaces, facing the right way, robots able to reach their task), physics (nothing \
+floating, sunk, overlapping or fallen), overall. Answer with JSON only:
+{{"fit": n, "layout": n, "physics": n, "overall": n, "missing": ["..."], "biggest_gaps": ["at most 6"]}}"""
+
+
+def prompt_eval(a):
+    """The same eval for Describe a scene: build from words, draw it, judge it against the words."""
+    from playground import lookcheck as LC
+    from playground import photoscene as PS
+    from playground import scenegen as SG
+    from playground.sim import PlaygroundSim
+    out = pathlib.Path(a.out) / a.name / f"round{a.round}"
+    out.mkdir(parents=True, exist_ok=True)
+
+    class Sess:
+        unsent: dict = {}
+    sim = PlaygroundSim(placed=[], stations=[])
+    b = SG.Build(sim, Sess(), a.prompt, None, a.model, False)
+    t0 = time.time()
+    b._run()
+    took = time.time() - t0
+    st = b.status()
+    (out / "answer.txt").write_text("\n\n".join(b.answers))
+    print(f"build: {st['phase']} in {took / 60:.1f} min, skipped {st['skipped']}, error {st['error']!r}")
+    stations = [sim.station(u) for u in b.stations if sim.station(u) is not None]
+    focus = [tuple(sim.find(u).pos[:2]) for u in b.objects if sim.find(u) is not None] + \
+        [tuple(x.pos[:2]) for x in stations]
+    pics = LC.scene_views(sim, focus, stations) if focus else []
+    if pics:
+        ims = [_jpg(j) for _, j in pics]
+        canvas = Image.new("RGB", (sum(i.width for i in ims), max(i.height for i in ims)), "white")
+        x = 0
+        for i in ims:
+            canvas.paste(i, (x, 0))
+            x += i.width
+        _save(canvas, out / "overview.jpg")
+    objects = moving_parts(sim, list(b.objects))
+    report = {"prompt": a.prompt, "model": a.model, "minutes": round(took / 60, 1), "phase": st["phase"],
+              "error": st["error"], "skipped": st["skipped"], "robots": len(b.stations), "objects": objects,
+              "made": sum(1 for o in objects if o["sweep"] not in ("library",) and o["uid"]),
+              "sweeps_failed": [o["name"] for o in objects if o["sweep"].startswith(("FAIL", "error"))],
+              "looks": getattr(b, "looks", [])}
+    if not a.no_judge and pics:
+        lines = [f"- {o['name']}: {' x '.join(str(v) for v in o['size'])}; "
+                 f"{', '.join(j['name'] for j in o['joints']) or 'none'}" for o in objects]
+        ans = PS.ask_stream(a.judge_model, [{"type": "text", "text": JUDGE_PROMPT.format(
+            prompt=a.prompt, objects="\n".join(lines))}] + LC.images(pics), False, "medium",
+            lambda t: None, lambda t: None, lambda: False, system="You are a strict, careful evaluator of 3D scenes.")
+        (out / "judge.txt").write_text(ans)
+        m = re.search(r"\{.*\}", ans, re.S)
+        try:
+            report["judge"] = json.loads(m.group(0)) if m else {}
+        except ValueError:
+            report["judge"] = {}
+    (out / "report.json").write_text(json.dumps(report, indent=1))
+    print(json.dumps({k: report.get(k) for k in ("minutes", "phase", "robots", "skipped", "sweeps_failed")}, indent=1))
+    print("judge:", report.get("judge"))
     print("out:", out)
 
 
