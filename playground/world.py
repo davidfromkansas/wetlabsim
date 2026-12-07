@@ -22,6 +22,7 @@ from wetlabsim import scene as S
 from wetlabsim import menagerie_arms as _MA
 
 from . import catalog
+from . import readout
 from . import settings as ST
 from . import wetrobo as WR
 
@@ -1343,7 +1344,10 @@ def _build(placed: list[Placed], stations: list[Station]) -> mujoco.MjModel:
         if it["soft"]:
             _add_soft(world, p, catalog.meta(p.item), cache)
         else:
-            _add_item(world, p, catalog.meta(p.item), it["fixed"], cache)
+            meta = catalog.meta(p.item)
+            _add_item(world, p, meta, it["fixed"], cache)
+            if p.item in catalog.READOUTS:          # a balance that weighs (playground/readout.py)
+                readout.add(world, p.uid, p.item, meta)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return world.compile()

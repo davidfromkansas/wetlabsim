@@ -516,6 +516,12 @@ CAPS = {"medicine_bottle": ["body_02"], "medicine_bottle_2": ["body_02"], "medic
 # (N for a slide, N m for a hinge)}. Empty until the values are agreed; see world._add_jointed.
 JOINT_FRICTION: dict[str, dict[str, float]] = {}
 
+# Balances that weigh (playground/readout.py): the joint their pan rides on, the part that is
+# their screen, and what the screen shows (digits, decimals in grams, capacity in grams).
+READOUTS: dict[str, dict] = {
+    "balance": {"joint": "pan", "screen": "b0_vis_5.obj", "digits": 6, "decimals": 2, "capacity": 220.0},
+}
+
 # Soft items, by how MuJoCo simulates them (all with the robot cell's implicitfast integrator):
 #   sheet  a single-layer cloth through the item (2D flex): it folds and drapes, and its edges
 #          don't stretch (edge equality constraints); a flat bag is one too;

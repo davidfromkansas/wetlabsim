@@ -296,10 +296,10 @@ export function start({stage, base = '', onReady}) {
     if (sc && sc.version != null && (V.version === null || Number(sc.version) > Number(V.version))) given = {sc, base};
     loadScene().then(() => { if (given) loadScene(); });   // one already loading: then this one
   };
-  function install(next, sc, bodies, skins, head) {
+  function install(next, sc, bodies, skins, head, lcd) {
     [...camera.children].forEach(c => { camera.remove(c); c.dispose && c.dispose(); }); camera.add(head); camera.add(head.target);
     scene.remove(root); retired.push(root); root = next; scene.add(root);
-    V.bodies = bodies; V.skins = skins; V.version = sc.version;
+    V.bodies = bodies; V.skins = skins; V.version = sc.version; V.lcd = lcd; V.lcdBits = '';
     if (DP && DP.untilScene) previewOff();     // the dropped object is in the world now
     glassRoom.visible = !!sc.floorfx;
     if (!V.ready) { V.ready = true; onReady && onReady(); }
@@ -337,14 +337,22 @@ export function start({stage, base = '', onReady}) {
           next.add(L); next.add(L.target);
         }
         const skins = [];
-        if (fresh) { install(next, sc, bodies, skins, head); showNote(true); }
+        // A weighing balance's screen digits (playground/readout.py), in the order the pose
+        // stream's "lcd" bits light them.
+        const lcd = [], lcdAt = new Map();
+        sc.geoms.forEach(g => { if (/_lcd\d+$/.test(g.name || '')) { lcdAt.set(g, lcd.length); lcd.push(null); } });
+        if (fresh) { install(next, sc, bodies, skins, head, lcd); showNote(true); }
         // Each shape goes in as soon as it is ready; one that fails doesn't hold up the rest.
         let failed = 0;
         await Promise.all([
-          ...sc.geoms.map(g => geomObject(g, texhash, sc.meshhash, src, sc.floorfx).then(o => { if (o) bodies[g.body].add(o); }, () => { failed++; })),
+          ...sc.geoms.map(g => geomObject(g, texhash, sc.meshhash, src, sc.floorfx).then(o => {
+            if (!o) return;
+            bodies[g.body].add(o);
+            if (lcdAt.has(g)) { lcd[lcdAt.get(g)] = o; V.lcdBits = ''; }
+          }, () => { failed++; })),
           ...(sc.skins || []).map(sk => skinObject(sk, sc.version, src, texhash).then(s => { next.add(s.obj); skins.push(s); }, () => { failed++; }))]);
         if (g0 !== gen) { if (!fresh) dispose(next); continue; }
-        if (!fresh) install(next, sc, bodies, skins, head);
+        if (!fresh) install(next, sc, bodies, skins, head, lcd);
         showNote(false); freeRetired();
         if (failed) {       // a few shapes didn't come: build the world again shortly (all at once)
           console.warn(`3D view: ${failed} shapes failed to load; trying again`);
@@ -363,6 +371,18 @@ export function start({stage, base = '', onReady}) {
       if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
       if (o.material) { o.material.dispose(); }
       if (o.isLight && o.dispose) o.dispose();
+    });
+  }
+
+  // A balance's screen: each digit segment lit or dark, as the server's model has it.
+  const LCD_LIT = [0.78, 0.95, 1.0, 1.0], LCD_DARK = [0.03, 0.035, 0.04, 1.0];   // readout.LIT, DARK
+  function drawLcd(bits) {
+    if (!bits || !V.lcd || bits === V.lcdBits) return;
+    V.lcdBits = bits;
+    V.lcd.forEach((o, i) => {
+      if (!o) return;
+      const c = bits[i] === '1' ? LCD_LIT : LCD_DARK;
+      o.material.color = srgb(c); o.material.emissive = srgb(c);
     });
   }
 
@@ -486,6 +506,7 @@ export function start({stage, base = '', onReady}) {
       }
       drawSkins(p);
       drawShapes(f.shapes);
+      drawLcd(f.lcd);
       // Follow the server's own camera moves (glides, presets, framing a station) unless moved here
       // just now. Not its echo of this page's own zooms and drags: those can reach the server late
       // or not at all, and following them pulled the view back to where it was.

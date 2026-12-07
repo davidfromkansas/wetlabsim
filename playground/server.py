@@ -2069,13 +2069,14 @@ class PGHandler(Handler):
                 s._glide_step()
                 with s.lock:
                     xpos, xquat, ver = s.d.xpos.copy(), s.d.xquat.copy(), s._model_ver
+                    lcd = s.readouts.bits if getattr(s, "readouts", None) else ""
                     c = s.view
                     cam = {"lookat": [round(float(v), 4) for v in c.lookat], "distance": round(float(c.distance), 4),
                            "azimuth": round(float(c.azimuth), 3), "elevation": round(float(c.elevation), 3)}
                 shapes = list(s.overlay) + list(s.zone) + s._selection_overlay()
                 frame = S3.poses(xpos, xquat, {"v": str(ver), "t": round(float(s.d.time), 3), "cam": cam,
                                                "camgen": s.view_gen, "gliding": s._glide is not None,
-                                               "shapes": shapes, "paused": s.paused})
+                                               "shapes": shapes, "paused": s.paused, "lcd": lcd})
                 self.wfile.write(b"data: " + frame.encode() + b"\n\n")
                 self.wfile.flush()
                 time.sleep(max(0.0, 1 / 30 - (time.time() - t0)))
