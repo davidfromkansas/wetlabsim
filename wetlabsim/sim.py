@@ -1869,12 +1869,15 @@ class Sim:
             with self.lock:
                 m, d = self.m, self.d          # the scene may have been rebuilt
                 arms = list(self.arms.values())
+                after = getattr(self, "after_step", None)   # a sensor read every step (the playground's balances)
                 target = self._sim0 + (wall - self._wall0) * self.realtime
                 n = 0
                 while d.time < target and n < 100:
                     for a in arms:
                         a._control()
                     mujoco.mj_step(m, d)
+                    if after is not None:
+                        after(m, d)
                     n += 1
                     if d.time >= self._next_rec:
                         self.recording.append((d.time, d.qpos.copy()))
