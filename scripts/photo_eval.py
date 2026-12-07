@@ -280,7 +280,10 @@ def main():
               "grid_similarity": grid_similarity(ref, _jpg(render))}
     if not a.no_judge and uids:
         pics = [("from the photo's camera", render), ("from the photo's camera, everything opened", opened)] + over
-        verdict, ans = judge(photo, pics, objects, CHECKLISTS.get(a.name, []), a.judge_model)
+        try:
+            verdict, ans = judge(photo, pics, objects, CHECKLISTS.get(a.name, []), a.judge_model)
+        except Exception as e:  # noqa: BLE001     no judge: the rest of the report still stands
+            verdict, ans = {}, f"judge failed: {e}"
         (out / "judge.txt").write_text(ans)
         report["judge"] = verdict
         cl = verdict.get("checklist") or []
