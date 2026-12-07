@@ -485,6 +485,21 @@ MJCF_SETS = json.loads((pathlib.Path(__file__).parent / "mjcf_library.json").rea
 ITEMS += [(u["id"], u["tab"], u["label"], u["source"] + ":" + u["folder"], False, u["fixed"])
           for u in MJCF_SETS if not u.get("skip")]
 
+# Tubes with screw caps in five more cap colours, as labs colour-code their tubes by cap. Each is a
+# copy of its tube with only the cap's colour changed (tools/build_cap_colors.py): the shape,
+# physics and weight are the tube's own.
+CAP_COLORS = {"red": [0.85, 0.15, 0.15, 1], "green": [0.2, 0.65, 0.3, 1], "purple": [0.5, 0.3, 0.75, 1],
+              "blue": [0.15, 0.35, 0.85, 1], "yellow": [0.95, 0.75, 0.1, 1], "orange": [0.95, 0.45, 0.1, 1]}
+# tube -> its own cap's colour (it gets the first five other colours)
+CAPPED_TUBES = {"tube_15ml": "blue", "tube_50ml": "orange", "microtube": "yellow", "cryovial": "white",
+                "test_tube": "black"}
+CAP_VARIANTS = {}       # item -> (its tube, cap colour name)
+for _t, _own in CAPPED_TUBES.items():
+    _i, _tab, _label, _hf, _hollow, _fixed = next(r for r in ITEMS if r[0] == _t)
+    for _c in [c for c in CAP_COLORS if c != _own][:5]:
+        CAP_VARIANTS[f"{_t}_{_c}"] = (_t, _c)
+        ITEMS.append((f"{_t}_{_c}", _tab, f"{_label.removesuffix(', capped')}, {_c} cap", _hf, _hollow, _fixed))
+
 # Triangles an item's visuals may keep before they are simplified (tools/convert_simready; the
 # default is 60,000). Simplifying drops a texture, so items whose whole look is one texture keep
 # all their detail (Palatial's are about 100,000 to 160,000 triangles).
