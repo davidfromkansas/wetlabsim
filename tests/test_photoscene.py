@@ -479,3 +479,19 @@ def test_a_builder_that_leaves_an_object_out_is_asked_again(tmp_path, monkeypatc
     assert b.phase == "done" and b.counts["placed"] == 3 and not b.skipped, b.error
     assert len(asked) == 2 and len(asked[1]) == 1 and crops == [3, 1]
     assert b.camera["height"] == 1.3
+
+
+def test_furniture_just_off_a_wall_goes_flush_against_it():
+    wall = {"name": "Wall (back)", "x": 0.0, "y": 3.0, "yaw": 0.0, "size": [6.0, 0.12, 2.6], "fixed": True}
+    cab = {"name": "Base cabinet", "x": 1.0, "y": 2.5, "yaw": math.radians(8), "size": [0.8, 0.6, 0.9], "fixed": True}
+    far = {"name": "Island", "x": 0.0, "y": 1.2, "yaw": 0.0, "size": [2.0, 1.0, 0.9], "fixed": True}
+    win = {"name": "Window", "x": 0.0, "y": 2.9, "yaw": 0.0, "size": [2.0, 0.1, 1.4], "fixed": True}
+    mug = {"name": "Mug", "x": 1.0, "y": 2.6, "yaw": 0.0, "size": [0.1, 0.1, 0.1], "fixed": False}
+    assert PS.snap_to_walls([wall, cab, far, win, mug]) == 1
+    assert abs(cab["y"] - (3.0 - 0.06 - 0.3 - 0.004)) < 1e-6 and abs(cab["yaw"]) < 1e-9 and cab["x"] == 1.0
+    assert far["y"] == 1.2 and win["y"] == 2.9 and mug["y"] == 2.6
+    cup = {"name": "Cup", "x": 1.0, "y": 2.4, "z": 0.9, "yaw": 0.0, "size": [0.1, 0.1, 0.1], "fixed": False}
+    cab2 = {"name": "Counter", "x": -1.5, "y": 2.4, "z": 0.0, "yaw": 0.0, "size": [1.0, 0.6, 0.9], "fixed": True}
+    cup["x"] = -1.5
+    PS.snap_to_walls([wall, cab2, cup])
+    assert abs(cup["y"] - 2.4 - (cab2["y"] - 2.4)) < 1e-9 and cab2["y"] > 2.6   # the cup went with the counter

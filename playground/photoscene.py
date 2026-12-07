@@ -869,6 +869,65 @@ def keep_answer(rec: dict, text: str) -> None:
     threading.Thread(target=up, daemon=True).start()
 
 
+# ------------------------------------------------------------------ snapping to walls
+SNAP_DIST = 0.35              # m: furniture whose back is this close to a wall goes flush against it
+SNAP_TURN = 15.0              # degrees: ... when it is turned within this much of facing out of the wall
+_NOT_SNAPPED = re.compile(r"\bwindow|\bdoorway|^door\b|\bcolumn|\bpillar", re.I)
+
+
+def snap_to_walls(objs: list[dict]) -> int:
+    """Furniture standing just off a wall goes flush against it, facing straight out of it (as
+    SceneSmith's snap does): the model's measuring from a photo or a plan leaves gaps and skews
+    that a real kitchen or lab doesn't have. Room frame, in place on `objs` (each with x, y, yaw
+    in radians, size = the built object's width, depth, height); walls are the objects named
+    "Wall ...". Returns how many moved."""
+    walls = [o for o in objs if o["name"].lower().startswith("wall")]
+    moved = 0
+    for o in objs:
+        if o in walls or not o.get("fixed", o.get("kind") != "loose") or _NOT_SNAPPED.search(o["name"]):
+            continue
+        w, d = float(o["size"][0]), float(o["size"][1])
+        best = None
+        for wl in walls:
+            th = wl["yaw"]
+            n = (math.sin(th), -math.cos(th))           # the wall's front, its -y turned by its yaw
+            cx, cy = wl["x"], wl["y"]
+            if n[0] * (0 - cx) + n[1] * (0 - cy) < 0:   # the room's side is the camera's side
+                n = (-n[0], -n[1])
+            t = (-n[1], n[0])
+            along = (o["x"] - cx) * t[0] + (o["y"] - cy) * t[1]
+            if abs(along) > float(wl["size"][0]) / 2 + 0.1:
+                continue                               # not in front of this wall
+            f = (math.sin(o["yaw"]), -math.cos(o["yaw"]))
+            turn = math.degrees(math.acos(max(-1.0, min(1.0, f[0] * n[0] + f[1] * n[1]))))
+            if turn > SNAP_TURN:
+                continue
+            face = (o["x"] - cx) * n[0] + (o["y"] - cy) * n[1] - float(wl["size"][1]) / 2
+            gap = face - d / 2
+            if -0.05 <= gap <= SNAP_DIST and (best is None or gap < best[0]):
+                best = (gap, n)
+        if best is not None:
+            gap, n = best
+            dx, dy = -n[0] * (gap - 0.004), -n[1] * (gap - 0.004)
+            on_top = [x for x in objs if x is not o and x not in walls and x.get("z", 0) > o.get("z", 0) + 0.05
+                      and _inside(x["x"], x["y"], o)]
+            o["x"] += dx
+            o["y"] += dy
+            o["yaw"] = math.atan2(n[0], -n[1])          # front straight out of the wall
+            for x in on_top:                           # what stands on it goes with it
+                x["x"] += dx
+                x["y"] += dy
+            moved += 1
+    return moved
+
+
+def _inside(x: float, y: float, o: dict) -> bool:
+    """Whether (x, y) is over o's footprint (its size turned by its yaw)."""
+    c, s_ = math.cos(-o["yaw"]), math.sin(-o["yaw"])
+    lx, ly = (x - o["x"]) * c - (y - o["y"]) * s_, (x - o["x"]) * s_ + (y - o["y"]) * c
+    return abs(lx) <= float(o["size"][0]) / 2 and abs(ly) <= float(o["size"][1]) / 2
+
+
 # ------------------------------------------------------------------ the build
 def _looked(b, o: dict, ok: dict) -> dict:
     """An object that passed its physics tests, after the look check (lookcheck.look_object):
@@ -1011,6 +1070,9 @@ class PhotoBuild(SG.Build):
                 raise ModelError("none of the objects passed the physics check")
             self.phase = "place"
             self.now = ""
+            snapped = snap_to_walls(ready)
+            if snapped:
+                self._think(f"\n\n**Put {snapped} pieces of furniture flush against their walls**")
             s.pause()
             off = self._free_spot([], ready, [])
             if off is None:
