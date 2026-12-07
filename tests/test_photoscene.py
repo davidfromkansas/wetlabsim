@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import math
+import re
 
 import mujoco
 import pytest
@@ -163,6 +164,7 @@ def test_photo_build_puts_a_settled_scene_down(tmp_path):
 
 def test_a_failing_object_goes_back_to_the_model(tmp_path, monkeypatch):
     from playground.sim import PlaygroundSim
+    monkeypatch.setattr(PS, "SPLIT", False)               # one answer for the whole scene
     s = PlaygroundSim(placed=[], stations=[])
     b = _build(tmp_path, s)
     bad = '<scene title="Desk" objects="1"><object name="Mug" kind="loose" x="0" y="0" z="0" yaw="0"><mujoco><worldbody><body><geom type="mesh"/></body></worldbody></mujoco></object></scene>'
@@ -180,6 +182,7 @@ def test_a_failing_object_goes_back_to_the_model(tmp_path, monkeypatch):
 
 def test_an_object_that_never_passes_is_left_out(tmp_path, monkeypatch):
     from playground.sim import PlaygroundSim
+    monkeypatch.setattr(PS, "SPLIT", False)               # one answer for the whole scene
     s = PlaygroundSim(placed=[], stations=[])
     b = _build(tmp_path, s)
     title, objs = PS.parse_scene(PS.FAKE_SCENE)
@@ -191,6 +194,7 @@ def test_an_object_that_never_passes_is_left_out(tmp_path, monkeypatch):
 
 def test_an_inspection_problem_gets_one_fix_then_the_object_is_kept(tmp_path, monkeypatch):
     from playground.sim import PlaygroundSim
+    monkeypatch.setattr(PS, "SPLIT", False)               # one answer for the whole scene
     s = PlaygroundSim(placed=[], stations=[])
     b = _build(tmp_path, s)
     solid = ('<scene title="Lab" objects="1"><object name="Glass beaker" kind="loose" x="0" y="0" z="0" yaw="0">'
@@ -315,7 +319,8 @@ def test_split_mode_plans_then_builds_in_parallel(tmp_path, monkeypatch):
     b = _build(tmp_path, s)
     asked = []
     real = b._ask
-    monkeypatch.setattr(b, "_ask", lambda text, effort, on_text=None: (asked.append(text[:20]), real(text, effort, on_text))[1])
+    monkeypatch.setattr(b, "_ask", lambda text, effort, on_text=None, images=(), system=None:
+                        (asked.append(text[:20]), real(text, effort, on_text, images, system))[1])
     b._run()
     st = b.status()
     assert st["phase"] == "done" and st["counts"]["placed"] == 3 and not st["skipped"], st
@@ -325,8 +330,8 @@ def test_split_mode_plans_then_builds_in_parallel(tmp_path, monkeypatch):
 def test_split_items_mixes_big_and_small():
     items = [{"name": str(k), "w": str(k), "d": "1", "h": "1"} for k in range(1, 21)]
     groups = PS.split_items(items)
-    assert len(groups) == 3 and sum(len(g) for g in groups) == 20
-    assert {g[0]["name"] for g in groups} == {"20", "19", "18"}
+    assert len(groups) == 7 and sum(len(g) for g in groups) == 20        # PER_BUILDER 3 each
+    assert {g[0]["name"] for g in groups} == {"20", "19", "18", "17", "16", "15", "14"}
 
 
 # ------------------------------------------------------------------ digital cousin (kept, off by default)
@@ -406,3 +411,71 @@ def test_cousin_prompt_lists_the_library():
     t = PS.library_text(rows)
     assert t == "- mug: Mug | Kitchen > Cups | 10x8x10 cm | object"
     assert "{" not in PS.COUSIN_SYSTEM.format(library=t, max_made=15).split("Answer with JSON")[0]
+
+
+def test_the_camera_estimate_is_read_from_the_scene_tag():
+    cam = PS.parse_camera('<scene title="Lab" objects="3" camera_height="1.4" camera_pitch="-20" camera_fov="95">')
+    assert cam == {"height": 1.4, "pitch": -20.0, "fov": 95.0}
+    assert PS.parse_camera('<scene title="Lab" camera_height="40" camera_fov="x">') == PS.CAMERA
+
+
+def test_the_scene_is_compared_with_the_photo_from_its_camera(tmp_path, monkeypatch):
+    """Level 3: the model sees the scene from the photo's camera and moves furniture, fixes the
+    camera and adds what is missing; a worse round is undone."""
+    from playground import lookcheck as LC
+    from playground.sim import PlaygroundSim
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    answers = iter([
+        'SCORE: 5/10\nThe counter is too far left; the stool is missing.\n```json\n{"edits": ['
+        '{"do": "move", "id": "o1", "x": 0.3, "y": 1.6}, {"do": "camera", "height": 1.5, "pitch": -15, "fov": 80}]}\n```\n'
+        f'<scene title="additions" objects="1"><object name="Stool" kind="loose" x="-0.9" y="1.2" z="0" yaw="0">{MUG}</object></scene>',
+        "SCORE: 9/10\nClose to the photo."])
+    seen = []
+    real_ask = b._ask
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if not images:
+            return real_ask(text, effort, on_text=on_text, images=images, system=system)
+        seen.append([i for i in images if i["type"] == "image"])
+        return next(answers)
+    monkeypatch.setattr(b, "_ask", ask)
+    monkeypatch.setattr(LC, "look_object", lambda b, o, ok: ok)
+    b._run()
+    assert b.phase == "done", b.error
+    assert len(seen) == 2 and len(seen[0]) == 3            # photo-camera view, opened, from above
+    assert b.camera == {"height": 1.5, "pitch": -15.0, "fov": 80.0}
+    counter = next(p for p in s.placed if catalog.item(p.item)["label"] == "Counter")
+    assert abs(counter.pos[0] - b.offset[0] - 0.3) < 1e-6 and abs(counter.pos[1] - b.offset[1] - 1.6) < 1e-6
+    assert any(catalog.item(p.item)["label"] == "Stool" for p in s.placed)
+    assert b.photo_scores == [5, 9]
+
+
+def test_a_builder_that_leaves_an_object_out_is_asked_again(tmp_path, monkeypatch):
+    """Split mode: an object missing from a builder's answer (cut off) is asked for on its own;
+    builders get close-ups of their objects cut from the photo."""
+    from playground.sim import PlaygroundSim
+    monkeypatch.setattr(PS, "PER_BUILDER", 3)
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    _, objs = PS.parse_scene(PS.FAKE_SCENE)
+    plan = '<plan title="Small kitchen" camera_height="1.3">' + "".join(
+        f'<item name="{o["name"]}" kind="{o["kind"]}" x="0" y="1" z="0" yaw="0" w="0.5" d="0.5" h="0.5" box="0.1 0.1 0.6 0.9"/>'
+        for o in objs) + "</plan>"
+    asked, crops = [], []
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if text.startswith("Plan a sim-ready"):
+            return plan
+        if text.startswith("Here is the plan"):
+            want = re.search(r"ONLY these \d+ objects from the plan: (.*)\.\n", text).group(1).split("; ")
+            asked.append(want)
+            crops.append(sum(i["type"] == "image" for i in images))
+            keep = want if len(want) == 1 else want[:-1]      # the first answer is cut off before its last object
+            return '<scene title="t">' + "".join(o["block"] for o in objs if o["name"] in keep) + "</scene>"
+        return "SCORE: 9/10"
+    monkeypatch.setattr(b, "_ask", ask)
+    b._run()
+    assert b.phase == "done" and b.counts["placed"] == 3 and not b.skipped, b.error
+    assert len(asked) == 2 and len(asked[1]) == 1 and crops == [3, 1]
+    assert b.camera["height"] == 1.3
