@@ -1,17 +1,20 @@
 """Racks that come with tubes standing in them (Dec 2026): the tube rack with 15 ml or 50 ml tubes
-and the 60-well rack with 1.5 ml tubes. Every tube is its own loose part, starts upright in its
+and the 60-well rack with 1.5 ml tubes (AutoBio), and USDCraft's test-tube racks with glass test
+tubes (tools/build_filled_racks.py). Every tube is its own loose part, starts upright in its
 hole without touching the rack's walls, stays there, and a Franka can lift one out without
 pulling its neighbours along."""
 import mujoco
 import numpy as np
 import pytest
 
-from playground import world as W
+from playground import catalog, world as W
 
 from test_lab_additions import _settle
 from test_playground_grip import _grab, _lab, _step
 
-ITEMS = {"rack_15ml_tubes": 6, "rack_50ml_tubes": 5, "rack60_microtubes": 12}
+ITEMS = {"rack_15ml_tubes": 6, "rack_50ml_tubes": 5, "rack60_microtubes": 12,
+         "rack_two_tier_tubes": 12, "rack_wire_tubes": 10, "rack_compact_tubes": 5,
+         **{f"{r}_tubes": 5 for r in catalog.RECOLOR}}
 
 
 def _tubes(m, uid):
@@ -42,14 +45,19 @@ def test_tubes_stand_upright_in_their_holes(item, n):
     assert min([d.contact[i].dist for i in range(d.ncon)] or [0]) > -0.001
 
 
-@pytest.mark.parametrize("item,lift_at", [("rack_15ml_tubes", -0.01), ("rack_50ml_tubes", -0.01),
-                                          ("rack60_microtubes", 0.012)])
-def test_franka_lifts_one_tube_out(item, lift_at):
+# where to grip, from the tube's frame (an AutoBio tube's middle, a test tube's bottom: just under
+# its cap, or a small one's rim), and which tube (by default the middle one in the item's list:
+# the two-tier rack's are its 2nd row then its 4th, so one near the middle of the 2nd)
+@pytest.mark.parametrize("item,lift_at,which", [
+    ("rack_15ml_tubes", -0.01, None), ("rack_50ml_tubes", -0.01, None), ("rack60_microtubes", 0.012, None),
+    ("rack_two_tier_tubes", 0.125, 2), ("rack_wire_tubes", 0.125, None), ("rack_compact_tubes", 0.09, None),
+    *[(f"{r}_tubes", 0.09, None) for r in catalog.RECOLOR]])
+def test_franka_lifts_one_tube_out(item, lift_at, which):
     sim, arm = _lab("franka", item, 0.0)
     _step(sim, 1.5)
     m, d = sim.m, sim.d
     tubes = _tubes(m, "t1")
-    b = tubes[len(tubes) // 2]
+    b = tubes[len(tubes) // 2 if which is None else which]
     p0 = d.xpos[b].copy()
     rest = {o: d.xpos[o].copy() for o in tubes if o != b}
     rack = m.body("obj_t1").id

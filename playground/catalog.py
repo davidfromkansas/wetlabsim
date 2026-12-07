@@ -215,6 +215,16 @@ ITEMS = [
     ("rack_compact_orange", "Lab & Medical", "Tube rack, orange", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
     ("rack_compact_green", "Lab & Medical", "Tube rack, green", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
     ("rack_wire", "Lab & Medical", "Wire tube rack", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/10_coated_wire_test_tube_rack_25_x_10_x_7_cm_in_whi", True, False),
+    # the same racks with glass test tubes standing in them, each tube its own loose part
+    # (tools/build_filled_racks.py)
+    ("rack_two_tier_tubes", "Lab & Medical", "Two-tier tube rack with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/01_two_tier_plastic_rack", True, False),
+    ("rack_compact_tubes", "Lab & Medical", "Single-row tube rack with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_compact_blue_tubes", "Lab & Medical", "Tube rack, blue, with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_compact_pink_tubes", "Lab & Medical", "Tube rack, pink, with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_compact_yellow_tubes", "Lab & Medical", "Tube rack, yellow, with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_compact_orange_tubes", "Lab & Medical", "Tube rack, orange, with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_compact_green_tubes", "Lab & Medical", "Tube rack, green, with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_wire_tubes", "Lab & Medical", "Wire tube rack with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/10_coated_wire_test_tube_rack_25_x_10_x_7_cm_in_whi", True, False),
     ("burette_stand", "Lab & Medical", "Burette stand", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R495_laboratory_ring_stand/04_tall_burette_stand", True, False),
     ("plate_24well", "Lab & Medical", "24-well plate", "inhouse:plate_24well", True, False),
     ("plate_24well_lid", "Lab & Medical", "24-well plate lid", "inhouse:plate_24well_lid", True, False),
