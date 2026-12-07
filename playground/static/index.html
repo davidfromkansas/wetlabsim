@@ -2448,6 +2448,9 @@ $('tabFiles').onclick = () => { setSideTab('files'); pollFiles(); };
 $('tabData').onclick = () => { setSideTab('data'); pollData(); };
 $('tabResults').onclick = () => { setSideTab('results'); if (window.pollResults) window.pollResults(true); };
 function esc(s) { return String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c])); }
+// A thought, with its **headings** in bold (ChatGPT's thinking comes as short headings like
+// "**Checking wrist angle**"; Claude's and Gemini's can have them too).
+function thinkHtml(s) { return esc(String(s).trim()).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\n+/g, '<br>'); }
 // The chat: the same rendering as the robot cell's viewer (wetlabsim/viewer.html), rebuilt
 // from the whole trace whenever it grows. It follows new items while you're at the bottom;
 // scroll up and it stops, with a button to jump back to the latest.
@@ -2508,7 +2511,7 @@ function renderFeed() {
     const head = turn ? `<div class="who">${logo ? `<img src="${logo}" alt="">` : ''}<strong>${who}</strong><span>${mmss(st.t - start)}</span></div>` : '';
     let body = '';
     if (st.kind === 'says') body = `<p>${esc(st.text)}</p>`;
-    else if (st.kind === 'thinks') body = `<p class="think">${esc(st.text)}</p>`;
+    else if (st.kind === 'thinks') body = `<p class="think">${thinkHtml(st.text)}</p>`;
     else if (st.kind === 'decides') body = jevCard(st.text, start, stBase());
     else if (st.kind === 'runs') {
       const err = outText && /Error|Traceback|refused|protective stop/i.test(outText);
