@@ -32,6 +32,8 @@ import urllib.request
 from . import aimade as AI
 from . import lookcheck as LC
 from . import scenegen as SG
+from . import sceneplan as SP
+from .sceneplan import CAMERA, _f, parse_camera, parse_plan, snap_to_walls, split_items  # noqa: F401  (the shared plan)
 from .scenegen import ModelError
 
 MAX_TRIES = 3
@@ -665,55 +667,6 @@ def parse_scene(text: str) -> tuple[str, list[dict]]:
     return title, out
 
 
-CAMERA = {"height": 1.6, "pitch": -12.0, "fov": 70.0}     # when the model gives none
-
-
-def parse_camera(text: str) -> dict:
-    """Where the photo was taken from, as the model estimated it on its <scene> (or <plan>) tag:
-    height (m), pitch (degrees, down < 0) and horizontal field of view (degrees), looking along +y
-    from the room frame's origin. Out-of-range values fall back to CAMERA."""
-    m = re.search(r"<(?:scene|plan)\b([^>]*)>", text or "")
-    at = dict(_ATTR.findall(m.group(1))) if m else {}
-    out = dict(CAMERA)
-    for k, lo, hi in (("height", 0.2, 6.0), ("pitch", -89.0, 45.0), ("fov", 20.0, 150.0)):
-        try:
-            v = float(at.get(f"camera_{k}", ""))
-        except ValueError:
-            continue
-        if math.isfinite(v) and lo <= v <= hi:
-            out[k] = v
-    return out
-
-
-_ITEM = re.compile(r"<item\b([^>]*?)/?>", re.S)
-
-
-def parse_plan(text: str) -> tuple[str, list[dict], str]:
-    """(title, items, the plan's text) from a planning answer."""
-    m = re.search(r"<plan\b([^>]*)>(.*?)(</plan>|$)", text, re.S)
-    if not m:
-        return "", [], ""
-    title = dict(_ATTR.findall(m.group(1))).get("title", "").strip()[:60]
-    items = [dict(_ATTR.findall(a)) for a in _ITEM.findall(m.group(2))]
-    items = [i for i in items if i.get("name")][:MAX_OBJECTS]
-    return title, items, m.group(0)
-
-
-def split_items(items: list[dict]) -> list[list[dict]]:
-    """The plan's items shared out between the builders, big and small mixed so each takes about as long."""
-    n = max(1, min(MAX_BUILDERS, math.ceil(len(items) / PER_BUILDER)))
-    big = sorted(items, key=lambda i: -(_f(i.get("w")) * _f(i.get("d")) * _f(i.get("h"))))
-    return [g for g in (big[k::n] for k in range(n)) if g]
-
-
-def _f(v) -> float:
-    try:
-        x = float(v)
-        return x if math.isfinite(x) else 0.0
-    except (TypeError, ValueError):
-        return 0.0
-
-
 # ------------------------------------------------------------------ digital cousins
 def _library_rows() -> list[dict]:
     """The library objects a cousin may be made of (as Describe a scene's pick sees them)."""
@@ -867,65 +820,6 @@ def keep_answer(rec: dict, text: str) -> None:
         except Exception as e:  # noqa: BLE001
             print("could not upload the model's answer:", e)
     threading.Thread(target=up, daemon=True).start()
-
-
-# ------------------------------------------------------------------ snapping to walls
-SNAP_DIST = 0.35              # m: furniture whose back is this close to a wall goes flush against it
-SNAP_TURN = 15.0              # degrees: ... when it is turned within this much of facing out of the wall
-_NOT_SNAPPED = re.compile(r"\bwindow|\bdoorway|^door\b|\bcolumn|\bpillar", re.I)
-
-
-def snap_to_walls(objs: list[dict]) -> int:
-    """Furniture standing just off a wall goes flush against it, facing straight out of it (as
-    SceneSmith's snap does): the model's measuring from a photo or a plan leaves gaps and skews
-    that a real kitchen or lab doesn't have. Room frame, in place on `objs` (each with x, y, yaw
-    in radians, size = the built object's width, depth, height); walls are the objects named
-    "Wall ...". Returns how many moved."""
-    walls = [o for o in objs if o["name"].lower().startswith("wall")]
-    moved = 0
-    for o in objs:
-        if o in walls or not o.get("fixed", o.get("kind") != "loose") or _NOT_SNAPPED.search(o["name"]):
-            continue
-        w, d = float(o["size"][0]), float(o["size"][1])
-        best = None
-        for wl in walls:
-            th = wl["yaw"]
-            n = (math.sin(th), -math.cos(th))           # the wall's front, its -y turned by its yaw
-            cx, cy = wl["x"], wl["y"]
-            if n[0] * (0 - cx) + n[1] * (0 - cy) < 0:   # the room's side is the camera's side
-                n = (-n[0], -n[1])
-            t = (-n[1], n[0])
-            along = (o["x"] - cx) * t[0] + (o["y"] - cy) * t[1]
-            if abs(along) > float(wl["size"][0]) / 2 + 0.1:
-                continue                               # not in front of this wall
-            f = (math.sin(o["yaw"]), -math.cos(o["yaw"]))
-            turn = math.degrees(math.acos(max(-1.0, min(1.0, f[0] * n[0] + f[1] * n[1]))))
-            if turn > SNAP_TURN:
-                continue
-            face = (o["x"] - cx) * n[0] + (o["y"] - cy) * n[1] - float(wl["size"][1]) / 2
-            gap = face - d / 2
-            if -0.05 <= gap <= SNAP_DIST and (best is None or gap < best[0]):
-                best = (gap, n)
-        if best is not None:
-            gap, n = best
-            dx, dy = -n[0] * (gap - 0.004), -n[1] * (gap - 0.004)
-            on_top = [x for x in objs if x is not o and x not in walls and x.get("z", 0) > o.get("z", 0) + 0.05
-                      and _inside(x["x"], x["y"], o)]
-            o["x"] += dx
-            o["y"] += dy
-            o["yaw"] = math.atan2(n[0], -n[1])          # front straight out of the wall
-            for x in on_top:                           # what stands on it goes with it
-                x["x"] += dx
-                x["y"] += dy
-            moved += 1
-    return moved
-
-
-def _inside(x: float, y: float, o: dict) -> bool:
-    """Whether (x, y) is over o's footprint (its size turned by its yaw)."""
-    c, s_ = math.cos(-o["yaw"]), math.sin(-o["yaw"])
-    lx, ly = (x - o["x"]) * c - (y - o["y"]) * s_, (x - o["x"]) * s_ + (y - o["y"]) * c
-    return abs(lx) <= float(o["size"][0]) / 2 and abs(ly) <= float(o["size"][1]) / 2
 
 
 # ------------------------------------------------------------------ the build
@@ -1100,6 +994,9 @@ class PhotoBuild(SG.Build):
             self._end("done")
         except Exception as e:  # noqa: BLE001
             self.error = str(e) if isinstance(e, ModelError) else f"something went wrong: {e}"
+            if not isinstance(e, ModelError):
+                import traceback
+                traceback.print_exc()
             self._end("error")
         finally:
             s.zone = []
@@ -1236,33 +1133,7 @@ class PhotoBuild(SG.Build):
                 "x": w["x"], "y": w["y"], "z": w["z"], "yaw": w["yaw"]}
 
     def _crops(self, group: list[dict]) -> list[dict]:
-        """Close-ups of the plan items' boxes in the photo, as content blocks after the words."""
-        import io
-        from PIL import Image
-        out = []
-        try:
-            im = Image.open(io.BytesIO(self.photo)).convert("RGB")
-        except Exception:  # noqa: BLE001
-            return out
-        W, H = im.size
-        for i in group:
-            try:
-                x0, y0, x1, y1 = (float(v) for v in str(i.get("box") or "").replace(",", " ").split())
-            except ValueError:
-                continue
-            x0, x1 = sorted((max(0.0, min(1.0, x0)), max(0.0, min(1.0, x1))))
-            y0, y1 = sorted((max(0.0, min(1.0, y0)), max(0.0, min(1.0, y1))))
-            if x1 - x0 < 0.02 or y1 - y0 < 0.02 or (x1 - x0) * (y1 - y0) > 0.8:
-                continue
-            px, py = 0.06 * (x1 - x0) + 0.01, 0.06 * (y1 - y0) + 0.01
-            c = im.crop((int(W * max(0, x0 - px)), int(H * max(0, y0 - py)), int(W * min(1, x1 + px)), int(H * min(1, y1 + py))))
-            c.thumbnail((CROP_PX, CROP_PX))
-            buf = io.BytesIO()
-            c.save(buf, format="JPEG", quality=88)
-            out.append({"type": "text", "text": f"Close-up of the photo: {i['name']}."})
-            out.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                                    "data": base64.b64encode(buf.getvalue()).decode()}})
-        return out
+        return SP.crops(self.photo, group, CROP_PX)
 
     def _ask_split(self, note: str) -> tuple[str, list[dict]]:
         """The plan first, then the builders at the same time (each with the photo and close-ups
@@ -1298,7 +1169,7 @@ class PhotoBuild(SG.Build):
             except Exception as e:  # noqa: BLE001
                 errors.append(e)
 
-        groups = split_items(items)
+        groups = SP.split_items(items, PER_BUILDER, MAX_BUILDERS)
         with ThreadPoolExecutor(max_workers=BUILD_AT_ONCE) as pool:
             list(pool.map(lambda kg: build(*kg), enumerate(groups)))
         objs = [o for k in sorted(texts) for o in parse_scene(texts[k])[1]]
