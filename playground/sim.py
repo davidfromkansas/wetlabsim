@@ -26,6 +26,7 @@ from . import catalog, tron
 from . import libero as LB
 from . import wetrobo as WR
 from . import world as W
+from . import readout as RD
 
 VIEW_W, VIEW_H = 1280, 800      # default size of the main view
 MAX_W, MAX_H = 1920, 1200        # the scene's offscreen buffer (offwidth/offheight)
@@ -159,6 +160,9 @@ class PlaygroundSim(Sim):
         self.body_uid = {}
         self.stand_bodies = {}
         self.checkers, self._burners = {}, {}
+        # Balances that weigh (readout.py): read every physics step, shown on their screens.
+        self.readouts = RD.Readouts(m, self.placed) if self.scene_mode != "wetlab" else None
+        self.after_step = self.readouts.step if self.readouts and self.readouts.items else None
         if self.scene_mode == "wetlab":
             return
         for st in self.stations:
