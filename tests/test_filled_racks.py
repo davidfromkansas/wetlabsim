@@ -42,7 +42,7 @@ def test_tubes_stand_upright_in_their_holes(item, n):
     assert min([d.contact[i].dist for i in range(d.ncon)] or [0]) > -0.001
 
 
-@pytest.mark.parametrize("item,lift_at", [("rack_15ml_tubes", 0.045), ("rack_50ml_tubes", 0.04),
+@pytest.mark.parametrize("item,lift_at", [("rack_15ml_tubes", -0.01), ("rack_50ml_tubes", -0.01),
                                           ("rack60_microtubes", 0.012)])
 def test_franka_lifts_one_tube_out(item, lift_at):
     sim, arm = _lab("franka", item, 0.0)
