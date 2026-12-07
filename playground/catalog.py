@@ -52,6 +52,10 @@ ITEMS = [
     ("pipette_stand", "Lab & Medical", "Pipette stand", "autobio:pipette_stand", False, False),
     ("tube_rack", "Lab & Medical", "Tube rack", "autobio:centrifuge_10slot", True, False),
     ("rack_60well", "Lab & Medical", "60-well rack", "autobio:centrifuge_plate_60well", True, False),
+    # racks that come with tubes standing in them (each tube still its own loose part)
+    ("rack_15ml_tubes", "Lab & Medical", "Tube rack with 15 ml tubes", "autobio:centrifuge_10slot", True, False),
+    ("rack_50ml_tubes", "Lab & Medical", "Tube rack with 50 ml tubes", "autobio:centrifuge_10slot", True, False),
+    ("rack60_microtubes", "Lab & Medical", "60-well rack with 1.5 ml tubes", "autobio:centrifuge_plate_60well", True, False),
     ("lab_bottle", "Lab & Medical", "Lab bottle", "bottle_laboratory_a01", False, False),
     ("lab_bottle_tall", "Lab & Medical", "Small vial", "bottle_laboratory_b01", False, False),
     ("syringe", "Lab & Medical", "Syringe", "syringe_a01", False, False),

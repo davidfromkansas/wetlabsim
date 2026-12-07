@@ -55,8 +55,11 @@ class Part:
         return self
 
 
-def _write(id_: str, parts: list[Part], masses: list, turn=None, note=""):
-    """Write the parts as asset.json, in the item's frame: its bottom centre at the origin."""
+def _write(id_: str, parts: list[Part], masses: list, turn=None, note="", links=None):
+    """Write the parts as asset.json, in the item's frame: its bottom centre at the origin.
+    links: for each part after the first, the part it is welded to (a cap on its tube), or
+    "free" for a loose part (a tube standing in a rack); by default all are welded to the first."""
+    links = links or [0] * (len(parts) - 1)
     out = catalog.ASSETS / id_
     out.mkdir(parents=True, exist_ok=True)
     for f in out.glob("*"):
@@ -90,8 +93,10 @@ def _write(id_: str, parts: list[Part], masses: list, turn=None, note=""):
              "pos": [0, 0, 0], "quat": [1, 0, 0, 0], "frame": [*np.round(c, 6).tolist(), 1, 0, 0, 0]}
         if i == 0:
             b.update(parent=None, root=True)
+        elif links[i - 1] == "free":    # a loose part: its own body, which the robot can take away
+            b.update(parent=None, free=True)
         else:                           # a screw cap, on the tube by a weld
-            b.update(parent=0, weld=True, collide=False)
+            b.update(parent=links[i - 1], weld=True, collide=False)
         bodies.append(b)
     stated = [m for m in masses if m]
     meta = {"source": "AutoBio", "usd": None, "mass": round(sum(stated), 5) if stated else None,
@@ -104,17 +109,24 @@ def _write(id_: str, parts: list[Part], masses: list, turn=None, note=""):
     return meta
 
 
-def _tube(id_, body, cap, top, cap_t, body_mass, cap_mass, cap_rgba):
+def _tube_parts(body, cap, top, cap_rgba, at=(0, 0, 0), n=""):
+    """A tube's body and its screw cap, the tube's bottom at `at`."""
     tb = _load(body)
     cp = _load(cap)
     flip = trimesh.transformations.rotation_matrix(np.pi, [1, 0, 0])
     cp.apply_transform(flip)
     cp.apply_translation([0, 0, top])                 # the cap's mesh is upside down (as in the cell)
-    return _write(id_, [Part("body").visual(tb, TUBE).collide(tb.copy()),
-                        Part("cap").visual(cp, cap_rgba).collide(cp.copy())], [body_mass, cap_mass])
+    tb.apply_translation(at)
+    cp.apply_translation(at)
+    return [Part(f"body{n}").visual(tb, TUBE).collide(tb.copy()),
+            Part(f"cap{n}").visual(cp, cap_rgba).collide(cp.copy())]
 
 
-def _rack():
+def _tube(id_, body, cap, top, cap_t, body_mass, cap_mass, cap_rgba):
+    return _write(id_, _tube_parts(body, cap, top, cap_rgba), [body_mass, cap_mass])
+
+
+def _rack_part():
     """The tube rack's box proxies (wetlabsim.scene._rack_xml), 15 ml holes HOLE15 across."""
     r15 = S.HOLE15 / 2
     stub = S.PITCH / 2 - r15
@@ -133,11 +145,15 @@ def _rack():
     for b in boxes:
         part.collide(b)
     mass = POLYPROPYLENE * sum(b.volume for b in boxes)
-    return _write("tube_rack", [part], [round(mass, 4)],
-                  note="; mass is its proxies' volume of polypropylene")
+    return part, round(mass, 4)
 
 
-def _plate60():
+def _rack():
+    part, mass = _rack_part()
+    return _write("tube_rack", [part], [mass], note="; mass is its proxies' volume of polypropylene")
+
+
+def _plate60_part():
     walls = [((0.0985, 0.001, 0.0105), (0, -0.035, 0)), ((0.0985, 0.003, 0.0105), (0, 0.033, 0)),
              ((0.0028, 0.036, 0.0105), (-0.0957, 0, 0)), ((0.001, 0.036, 0.0105), (0.0975, 0, 0))]
     walls += [((0.0025, 0.032, 0.0105), (-0.0792 + 0.0162 * k, -0.002, 0)) for k in range(11)]
@@ -145,7 +161,45 @@ def _plate60():
     part = Part("rack").visual(_load("rack_plate_60well.obj"), [0.2, 0.35, 0.75, 1])
     for s, p in walls:
         part.collide(_box(s, p))
-    return _write("rack_60well", [part], [0.045])
+    return part
+
+
+def _plate60():
+    return _write("rack_60well", [_plate60_part()], [0.045])
+
+
+# The tubes, as their own library items have them (file, cap height, body and cap mass, cap colour)
+TUBES = {"tube_15ml": ("centrifuge_tube_15ml_body.STL", "centrifuge_tube_15ml_cap.STL", 0.1226,
+                       S.TUBE_MASS, S.CAP_MASS, [0.15, 0.35, 0.85, 1]),
+         "tube_50ml": ("centrifuge_tube_50ml_body.STL", "centrifuge_tube_50ml_cap.STL", 0.11965,
+                       0.0086, 0.0041, [0.95, 0.45, 0.1, 1]),
+         "microtube": ("centrifuge_1-5ml_screw_body.STL", "centrifuge_1-5ml_screw_cap.STL", 0.04455,
+                       0.00097, 0.00028, [0.95, 0.75, 0.1, 1])}
+
+
+def _filled(id_, rack, rack_mass, tube, spots):
+    """A rack with tubes standing in some of its holes: each tube (and its welded cap) is a loose
+    part of the item, so it can be lifted out, and the rest stay free for tubes put back.
+    spots: each tube's bottom, in the rack's frame (before _write moves it to the item's)."""
+    body, cap, top, bm, cm, rgba = TUBES[tube]
+    parts, masses, links = [rack], [rack_mass], []
+    for k, at in enumerate(spots):
+        parts += _tube_parts(body, cap, top, rgba, at, k)
+        masses += [bm, cm]
+        links += ["free", len(parts) - 2]
+    return _write(id_, parts, masses, links=links,
+                  note=f"; {len(spots)} {tube} tubes standing in it, each its own loose part")
+
+
+# In the tube rack (AutoBio's proxies, _rack_part): its floor's top is 24 mm below its middle; the
+# 15 ml holes are where four of its walls' ends meet (a 6 x 3 grid, 36 mm apart), the 50 ml holes
+# between them (5 x 2). One row of each is filled, leaving the others free to put tubes in.
+RACK_FLOOR = -0.024
+SPOTS_15 = [(-0.09 + S.PITCH * j, 0.0, RACK_FLOOR) for j in range(6)]
+SPOTS_50 = [(-0.072 + S.PITCH * j, -0.018, RACK_FLOOR) for j in range(5)]
+# The 60-well rack's wells go through it: a tube stands on the table under it (its bottom at the
+# rack's, 10.5 mm below its middle). Its middle row (C), all 12 wells, as wetlabsim.scene.well_center.
+SPOTS_MICRO = [(-0.0873 + 0.0162 * j, -0.002, -0.0105) for j in range(12)]
 
 
 def _dish():
@@ -191,6 +245,9 @@ BUILD = {
     "pipette_stand": _stand,
     "tube_rack": _rack,
     "rack_60well": _plate60,
+    "rack_15ml_tubes": lambda: _filled("rack_15ml_tubes", *_rack_part(), "tube_15ml", SPOTS_15),
+    "rack_50ml_tubes": lambda: _filled("rack_50ml_tubes", *_rack_part(), "tube_50ml", SPOTS_50),
+    "rack60_microtubes": lambda: _filled("rack60_microtubes", _plate60_part(), 0.045, "microtube", SPOTS_MICRO),
 }
 
 
