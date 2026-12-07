@@ -217,6 +217,10 @@ class Runner:
 
     def start(self, task: str, model_id: str, site_text: str | None, time_limit: float = TIME_LIMIT,
               extra: list[str] | None = None) -> dict:
+        # The last run must be in its Results list (and the database) before its chat goes.
+        done = getattr(self, "recorded", None)
+        if done is not None and threading.current_thread() is not getattr(self, "ender", None):
+            done.wait(30)
         with self.lock:
             if self.active():
                 raise RobotError("a run is already going; stop it first")
@@ -280,11 +284,21 @@ class Runner:
                          "jev": "JEV_API_KEY", "antigravity": "GEMINI_API_KEY"}[mdl["agent"]]] = key
                     if mdl["agent"] == "codex":
                         env["CODEX_API_KEY"] = key
+            # A new run starts with an empty Chat and Files panel: the last run's messages and
+            # folder stay in Past runs, not here while this one gets going.
+            self.board.run = {}
+            self.board.trace = []
             self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                          start_new_session=True, cwd=str(HERE.parent), env=env)
             proc, tok = self.proc, getattr(self, "token", None)
             slot = getattr(self, "slot", None)
+            recorded = self.recorded = threading.Event()
             def _ended():
+                try:
+                    _finish()
+                finally:
+                    recorded.set()
+            def _finish():
                 proc.wait()
                 self.info["ended"] = time.time()
                 if login_dir:
@@ -305,7 +319,8 @@ class Runner:
                         self.on_done(self)
                     except Exception as e:  # noqa: BLE001
                         print("could not record the run:", e)
-            threading.Thread(target=_ended, daemon=True).start()
+            self.ender = threading.Thread(target=_ended, daemon=True)
+            self.ender.start()
             self.info = info = {"model": mdl, "task": task, "started": time.time(), "time_limit": time_limit,
                                 "status": "starting"}
             # The task's short name (under six words) for the run tag and the Gallery: it stays
