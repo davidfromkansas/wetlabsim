@@ -50,7 +50,7 @@ image = (
     .apt_install("libegl1", "libgl1", "libgles2", "libegl-mesa0", "libgl1-mesa-dri", "libglvnd0",
                  "poppler-utils",   # pdftotext: Jev reads the robot's datasheets as text
                  "ffmpeg", "fonts-dejavu-core")    # each finished run's video (playground/runvideo.py)
-    .pip_install("mujoco>=4.0,<5", "numpy", "pillow", "mcp", "modal", "onnxruntime")
+    .pip_install("mujoco>=4.0,<4.1", "numpy", "pillow", "mcp", "modal", "onnxruntime")
     # The G1's whole-body controller, NVIDIA's GEAR-SONIC (wetlabsim/sonic.py): its model files
     # (865 MB, too big for git) from Hugging Face, at the revision sonic.py pins.
     .run_commands("mkdir -p /opt/sonic && cd /opt/sonic && for f in model_encoder.onnx model_decoder.onnx "

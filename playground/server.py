@@ -2277,7 +2277,7 @@ class PGHandler(Handler):
                                     task=str(b.get("task") or ""), free=bool(b.get("free")),
                                     ground=float(spot.get("ground") or 0.0), check=True)
                 s.frame_station(uid)
-                return self._json({"ok": True, "uid": uid})
+                return self._json({"ok": True, "uid": uid, "scene3d": self._scene3d()})
             if p == "/pg/station/move":
                 st = s.station(b["uid"])
                 if st is None:
