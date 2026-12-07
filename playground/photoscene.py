@@ -1,10 +1,9 @@
 """A scene from a photo: the person drops in a photo of a real place in "Create scene", and a
-language model on their own key (or ChatGPT sign-in) rebuilds it. By default as a "digital
-cousin" (COUSIN): the model measures every object and matches it to the closest library object
-that does the same job, and only what the library lacks is made, from simple shapes, as small
-MuJoCo models with real-looking sizes, guessed masses and working doors, drawers and lids
-(playground/aimade.py checks each one). With "Make everything with AI" (exact) every object is
-made that way. The scene is put down on a free spot of the floor, with no robot: the person adds
+language model on their own key (or ChatGPT sign-in) rebuilds every object in it from simple
+shapes, as small MuJoCo models with real-looking sizes, guessed masses and working doors,
+drawers and lids (playground/aimade.py checks each one). A "digital cousin" mode (COUSIN, off:
+library objects first, the model makes only what the library lacks) is kept in the code but not
+offered on the page. The scene is put down on a free spot of the floor, with no robot: the person adds
 robots afterwards.
 
 While the model works, its thinking (the summaries the companies stream) is shown live, with the
@@ -166,13 +165,13 @@ Here is what you wrote:
 
 Write a fixed version of this one object: one <object> element in the same format, and nothing after it."""
 
-# Digital cousin (the default): the scene is rebuilt from library objects that do the same job as
+# Digital cousin (off; David chose AI-makes-everything on Dec 7, 2026): the scene is rebuilt from library objects that do the same job as
 # what the photo shows (the same kind of thing, the same moving parts), at the photo's sizes and
 # spots, as ACDC's "digital cousins" (Dai et al., 2024) do. Only what the library lacks is made by
 # the model (scenegen.MAKE_SYSTEM, the photo attached), at most scenegen.MAX_MADE things; walls
 # are plain boxes our code builds. Faster than making everything, and the library's objects keep
-# their own looks and physics data. COUSIN=False (or "exact" from the page) makes everything.
-COUSIN = True
+# their own looks and physics data. COUSIN=True turns it back on.
+COUSIN = False
 
 COUSIN_SYSTEM = """You turn a photo of a real place into a "digital cousin" of it in a robot physics \
 playground (MuJoCo, metres, z up): the same kinds of things in the same places, with the same uses and \

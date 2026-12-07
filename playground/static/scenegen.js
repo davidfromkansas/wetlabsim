@@ -49,9 +49,6 @@ body.sgOpen .emptyfloor,body.sgPanel .emptyfloor{display:none!important}
 #sgCard .pc small{display:block;font-weight:500;color:#6B7280}
 #sgCard .pc button{width:26px;height:26px;border:0;border-radius:7px;background:none;color:#6B7280;cursor:pointer;display:flex;align-items:center;justify-content:center}
 #sgCard .pc button:hover{background:#E5E7EB;color:#111827}
-#sgCard .pcx{display:flex;align-items:center;gap:8px;margin:6px 16px 0 48px;font:500 12px Inter,sans-serif;color:#374151;cursor:pointer}
-#sgCard .pcx input{width:14px;height:14px;margin:0;accent-color:#2563EB;cursor:pointer}
-#sgCard .pcx small{color:#9CA3AF;font-weight:500;margin-left:4px}
 #sgCard .sgTl{display:flex;align-items:center;gap:6px;padding:6px 12px 12px 12px;position:relative}
 #sgCard .sgTl .sp{flex:1}
 #sgCard .ib{width:34px;height:34px;border-radius:9px;border:0;background:none;color:#4B5563;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 120ms ease-out}
@@ -335,12 +332,9 @@ ${can || !G.loaded ? '' : `<div class="empty"><span><b>Connect an AI model to bu
 function photoChip() {
   const pc = document.getElementById('sgPc');
   if (!pc) return;
-  pc.innerHTML = G.photo ? `<div class="pc"><img src="${G.photo.url}" alt="Your photo"><span>${e(G.photo.name)}<small>${G.exact ? 'The AI makes everything it sees. You add robots after.' : 'Built from our library, the AI makes what’s missing. You add robots after.'}</small></span><button id="sgPhX" aria-label="Remove the photo">${XS}</button></div>
-<label class="pcx"><input type="checkbox" id="sgExact"${G.exact ? ' checked' : ''}><span>Make everything with AI <small>slower, closer to the photo’s exact shapes</small></span></label>` : '';
+  pc.innerHTML = G.photo ? `<div class="pc"><img src="${G.photo.url}" alt="Your photo"><span>${e(G.photo.name)}<small>The AI makes everything it sees. You add robots after.</small></span><button id="sgPhX" aria-label="Remove the photo">${XS}</button></div>` : '';
   const x = document.getElementById('sgPhX');
   if (x) x.onclick = () => { G.photo = null; draw(); };
-  const ex = document.getElementById('sgExact');
-  if (ex) ex.onchange = () => { G.exact = ex.checked; photoChip(); };
 }
 function lists() {
   const box = document.getElementById('sgLists'), foot = document.getElementById('sgFoot'), go = document.getElementById('sgGo');
@@ -434,7 +428,7 @@ async function go() {
   if (!G.photo && G.sel >= 0 && rec[G.sel]) G.prompt = rec[G.sel];
   const from = card.getBoundingClientRect();
   if (G.photo) {
-    G.last = {kind: 'photo', body: {photo: G.photo.data, note: G.prompt.trim(), model: G.model, exact: !!G.exact}};
+    G.last = {kind: 'photo', body: {photo: G.photo.data, note: G.prompt.trim(), model: G.model}};
     G.photoUrl = G.photo.url;
   } else {
     if (!G.prompt.trim()) return;

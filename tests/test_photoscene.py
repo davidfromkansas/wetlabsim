@@ -329,7 +329,7 @@ def test_split_items_mixes_big_and_small():
     assert {g[0]["name"] for g in groups} == {"20", "19", "18"}
 
 
-# ------------------------------------------------------------------ digital cousin (the default)
+# ------------------------------------------------------------------ digital cousin (kept, off by default)
 def _counter_row():
     """A stand-in library object (the library's files aren't on every test machine): the fake
     scene's counter, registered as an AI-made item, listed as the library's one piece of furniture."""
@@ -341,11 +341,11 @@ def _counter_row():
             "soft": False, "cat": ["Kitchen", "Counters"]}
 
 
-def test_cousin_is_the_default():
+def test_ai_makes_everything_by_default():
     from playground.sim import PlaygroundSim
     rec = {"id": "c0ffee00"}
     b = PS.PhotoBuild(PlaygroundSim(placed=[], stations=[]), _Sess(), _photo(), "", "claude-fable-5-2", False, rec)
-    assert b.cousin and b.status()["cousin"]
+    assert not b.cousin and not b.status()["cousin"]
 
 
 def test_cousin_uses_the_library_and_makes_only_what_it_lacks(tmp_path, monkeypatch):
