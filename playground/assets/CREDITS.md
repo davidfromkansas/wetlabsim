@@ -81,6 +81,9 @@ its authors; see `wetlabsim/assets/autobio/NOTICE.md`.
 | Pipette stand | Lab & Medical | AutoBio (credit in NOTICE.md) | [`pipette_stand`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | Tube rack | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_10slot`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | 60-well rack | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_plate_60well`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Tube rack with 15 ml tubes | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_10slot`, `centrifuge_tube_15ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Tube rack with 50 ml tubes | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_10slot`, `centrifuge_tube_50ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 60-well rack with 1.5 ml tubes | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_plate_60well`, `centrifuge_1-5ml_screw`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | Lab bottle | Lab & Medical | NVIDIA SimReady | [`bottle_laboratory_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/bottle_laboratory_a01) |
 | Small vial | Lab & Medical | NVIDIA SimReady | [`bottle_laboratory_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/bottle_laboratory_b01) |
 | Syringe | Lab & Medical | NVIDIA SimReady | [`syringe_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/syringe_a01) |
