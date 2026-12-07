@@ -299,7 +299,7 @@ export function start({stage, base = '', onReady}) {
   function install(next, sc, bodies, skins, head, lcd) {
     [...camera.children].forEach(c => { camera.remove(c); c.dispose && c.dispose(); }); camera.add(head); camera.add(head.target);
     scene.remove(root); retired.push(root); root = next; scene.add(root);
-    V.bodies = bodies; V.skins = skins; V.version = sc.version; V.lcd = lcd; V.lcdBits = '';
+    V.bodies = bodies; V.skins = skins; V.version = sc.version; V.lcd = lcd; V.lcdBits = ''; V.lcdColors = sc.lcd || [];
     if (DP && DP.untilScene) previewOff();     // the dropped object is in the world now
     glassRoom.visible = !!sc.floorfx;
     if (!V.ready) { V.ready = true; onReady && onReady(); }
@@ -374,14 +374,15 @@ export function start({stage, base = '', onReady}) {
     });
   }
 
-  // A balance's screen: each digit segment lit or dark, as the server's model has it.
-  const LCD_LIT = [0.78, 0.95, 1.0, 1.0], LCD_DARK = [0.03, 0.035, 0.04, 1.0];   // readout.LIT, DARK
+  // A scale's screen: each digit segment lit or dark, as the server's model has it, in the
+  // colours the scene gave for it (readout.STYLES).
   function drawLcd(bits) {
     if (!bits || !V.lcd || bits === V.lcdBits) return;
     V.lcdBits = bits;
     V.lcd.forEach((o, i) => {
-      if (!o) return;
-      const c = bits[i] === '1' ? LCD_LIT : LCD_DARK;
+      const col = V.lcdColors[i];
+      if (!o || !col) return;
+      const c = bits[i] === '1' ? col[0] : col[1];
       o.material.color = srgb(c); o.material.emissive = srgb(c);
     });
   }
