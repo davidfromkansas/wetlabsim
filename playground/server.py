@@ -2275,7 +2275,7 @@ class PGHandler(Handler):
                     return self._json({"ok": False, "error": spot.get("reason") or "can't go there"})
                 uid = s.add_station(b.get("robot", "franka"), spot["pos"], float(b.get("yaw", 0.0)), kind,
                                     task=str(b.get("task") or ""), free=bool(b.get("free")),
-                                    ground=float(spot.get("ground") or 0.0))
+                                    ground=float(spot.get("ground") or 0.0), check=True)
                 s.frame_station(uid)
                 return self._json({"ok": True, "uid": uid})
             if p == "/pg/station/move":
@@ -2415,7 +2415,7 @@ class PGHandler(Handler):
                 s.clear_ghost()
                 if not spot.get("valid"):
                     return self._json({"ok": False, "error": spot.get("reason") or "can't go there"})
-                uid = s.add(b["item"], spot["pos"], float(b.get("yaw", 0.0)))
+                uid = s.add(b["item"], spot["pos"], float(b.get("yaw", 0.0)), check=True)
                 s.selected = uid
                 return self._json({"ok": True, "uid": uid, "spot": spot, "scene3d": self._scene3d()})
             if p == "/pg/move":
