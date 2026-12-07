@@ -331,7 +331,12 @@ def test_tube(id_, od, length, wall, cap):
                               for z in (z0, L + 1.2 * MM)])])
         parts.append(cpart)
         masses.append(_solid_mass(capm, 1300.0))      # phenolic resin
-    return _write(id_, parts, masses, "; a hollow glass wall, so a tube holds things")
+    # its glass wall is under 1.5 mm thick and the tube weighs a few grams: MuJoCo scales a soft
+    # contact's stiffness by the bodies' mass, so at the default solimp a finger pushing a tube
+    # sideways sank it 5-6 mm into its rack's hole wall (the tube leaning 7 degrees in a hole
+    # that lets it lean 1.5), wedging the rack so one finger and the rack's far end lifted it.
+    # A thin hard wall's contacts (THIN_WALL) keep it under half a millimetre.
+    return _write(id_, parts, masses, "; a hollow glass wall, so a tube holds things", surface=THIN_WALL)
 
 
 def stirring_rod():
