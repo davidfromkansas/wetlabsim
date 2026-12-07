@@ -495,3 +495,29 @@ def test_furniture_just_off_a_wall_goes_flush_against_it():
     cup["x"] = -1.5
     PS.snap_to_walls([wall, cab2, cup])
     assert abs(cup["y"] - 2.4 - (cab2["y"] - 2.4)) < 1e-9 and cab2["y"] > 2.6   # the cup went with the counter
+
+
+def test_a_model_that_stops_answering_part_way_leaves_a_warning(tmp_path, monkeypatch):
+    """A key that runs out of credit mid-build: what was made goes in, and the build says why the
+    rest is missing (not a silent half scene)."""
+    from playground.sim import PlaygroundSim
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    _, objs = PS.parse_scene(PS.FAKE_SCENE)
+    plan = '<plan title="Small kitchen">' + "".join(
+        f'<item name="{o["name"]}" kind="{o["kind"]}" x="0" y="1" z="0" yaw="0" w="0.5" d="0.5" h="0.5"/>' for o in objs) + "</plan>"
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if text.startswith("Plan a sim-ready"):
+            return plan
+        if text.startswith("Here is the plan") and "Mug" in text.split("ONLY these")[1].split("\n")[0]:
+            raise PS.ModelError("the model's company said no (400: Your credit balance is too low)")
+        if text.startswith("Here is the plan"):
+            return '<scene title="t">' + "".join(o["block"] for o in objs if o["name"] != "Mug") + "</scene>"
+        return "SCORE: 9/10"
+    monkeypatch.setattr(b, "_ask", ask)
+    monkeypatch.setattr(PS, "PER_BUILDER", 1)
+    b._run()
+    st = b.status()
+    assert st["phase"] == "done" and st["counts"]["placed"] == 2 and st["skipped"] == ["Mug"]
+    assert st["warning"].startswith("1 of 3 objects couldn't be made: the model's company said no") and "credit" in st["warning"]

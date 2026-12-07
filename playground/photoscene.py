@@ -873,6 +873,7 @@ class PhotoBuild(SG.Build):
         self.shown = 0
         self.hl = -1
         self.ostate: dict[str, str] = {}   # each object's step: testing, fixing, ready, failed, ok, bad
+        self.warning = ""                  # the scene was made, but the model stopped answering part way
         self.camera = dict(CAMERA)         # the photo's camera in the room frame (parse_camera)
         self.offset = (0.0, 0.0)           # where the room frame's origin went down in the playground
 
@@ -894,6 +895,7 @@ class PhotoBuild(SG.Build):
                 "elapsed": round(time.time() - self.started, 1),
                 "steps": self.steps, "quiet": round(time.time() - self.last_heard, 1),
                 "rows": self._rows(), "note": self.note[:300], "looks": getattr(self, "looks", [])[-8:], "look_pic": getattr(self, "look_pic", ""),
+                "warning": self.warning,
                 "items": [{"name": it["name"], "kind": it["kind"], "state": it["state"], "at": bool(it["rect"])}
                           for it in self.items[:self.shown]],
                 "active": self.active()}
@@ -1191,6 +1193,9 @@ class PhotoBuild(SG.Build):
         lost = [i["name"] for i in items if i["name"] not in seen_names]
         if lost:
             self.skipped += lost[:20]           # a builder failed or left them out twice
+            if errors:                          # the model said no part way (a key out of credit...)
+                why = str(errors[-1])
+                self.warning = f"{len(lost)} of {len(items)} objects couldn't be made: {why[:1].lower() + why[1:]}"
         return title, uniq[:MAX_OBJECTS]
 
     def _make(self, o: dict, look: bool = True) -> dict | None:

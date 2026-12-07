@@ -164,6 +164,7 @@ body.sgPanel #sgBar{display:none}   /* the panel already shows the build and its
 #sgDone.up{bottom:132px}
 #sgDone .t{overflow:hidden;text-overflow:ellipsis}
 #sgDone small{font-weight:500;color:#9CA3AF;margin-left:2px}
+#sgDone small.warn{color:#FBBF24}
 #sgDone button{height:30px;padding:0 10px;border-radius:9px;border:0;background:rgba(255,255,255,.12);color:#fff;font:600 12.5px Inter,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px;flex:none}
 #sgDone button:hover{background:rgba(255,255,255,.2)}
 #sgDone .x{width:30px;padding:0;justify-content:center;background:none}
@@ -718,11 +719,11 @@ function ready(b) {
   const sk = b.skipped || [];
   const what = b.photo && b.cousin && (b.counts || {}).library ? `${b.counts.library} from the library, ${b.counts.made || 0} made by AI`
     : b.photo ? `${b.objects} object${b.objects === 1 ? '' : 's'}` : b.task ? 'Task filled in' : '';
-  done.innerHTML = `${ic('check', 16, '#4ADE80', 2.6)}<span class="t">${e(b.title || 'Your scene')} is ready${what ? ` <small>· ${e(what)}</small>` : ''}${sk.length ? ` <small>· left out ${e(sk.slice(0, 2).join(', '))}${sk.length > 2 ? '…' : ''}</small>` : ''}</span><button id="sgDUndo">${ic('undo', 13)}Undo</button><button class="x" id="sgDX" aria-label="Close">${XS}</button>`;
+  done.innerHTML = `${ic('check', 16, '#4ADE80', 2.6)}<span class="t"${b.warning ? ` title="${e(cap(b.warning))}"` : ''}>${e(b.title || 'Your scene')} is ready${what ? ` <small>· ${e(what)}</small>` : ''}${sk.length ? ` <small>· left out ${e(sk.slice(0, 2).join(', '))}${sk.length > 2 ? '…' : ''}</small>` : ''}${b.warning ? ` <small class="warn">· ${e(cap(b.warning))}</small>` : ''}</span><button id="sgDUndo">${ic('undo', 13)}Undo</button><button class="x" id="sgDX" aria-label="Close">${XS}</button>`;
   done.classList.add('open');
   document.getElementById('sgDUndo').onclick = () => undoBuild(b);
   document.getElementById('sgDX').onclick = hideDone;
-  clearTimeout(G.doneT); G.doneT = setTimeout(hideDone, 14000);
+  clearTimeout(G.doneT); G.doneT = setTimeout(hideDone, b.warning ? 40000 : 14000);
   if (b.photo) {                  // a photo's scene has no robot yet: point at Add robot
     const ar = document.getElementById('addRobot');
     if (ar && ar.offsetParent) {
