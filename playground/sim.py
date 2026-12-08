@@ -986,9 +986,123 @@ class PlaygroundSim(Sim):
             return {"stations": sts, "objects": objs}
         if action != "duplicate":
             raise RobotError("unknown action")
-        new_objs = self.duplicate_many(objs) if objs else []
-        new_sts = [self.duplicate_station(u) for u in sts]
-        return {"stations": new_sts, "objects": new_objs}
+        if not sts:                       # objects only: beside them, on the same surface
+            return {"stations": [], "objects": self.duplicate_many(objs)}
+        return self.duplicate_group(sts, objs)
+
+    def duplicate_group(self, stations: list[str], uids: list[str]) -> dict:
+        """One rigid copy of a group of stations (robot, table, what is on the table) and loose
+        objects: everything moved by the same step, so robots, tables and objects keep their
+        places and turns relative to each other. The step is the nearest one (a ring of spots
+        around the group) where the copy is clear of everything else; the copy is then built and
+        measured (_sunk), and a spot where it would go inside anything is given up for the next.
+        A robot standing on its own (no table) on a selected table goes with that table."""
+        with self.lock:
+            self._sync_placed()
+            sts = [self.station(u) for u in dict.fromkeys(stations) if self.station(u) is not None]
+            for st in list(sts):          # robots with no table of their own standing on a chosen table
+                if not st.bare:
+                    sts += [o for o in self.stations if o.bare and o not in sts
+                            and st.holds(*o.pos) and abs(o.ground - st.top) < 0.03]
+            group = {id(st) for st in sts}
+            riders = {p.uid for st in sts for p in self._on_table(st)}
+            objs = [p for p in self.placed if p.uid in riders or p.uid in set(uids)]
+            mine = {p.uid for p in objs}
+            n_soft = sum(1 for p in objs if catalog.item(p.item)["soft"])
+            if n_soft and W.soft_count(self.placed) + n_soft > SOFT_MAX:
+                raise RobotError(f"the copy would bring the scene over {SOFT_MAX} soft objects; remove one first")
+            rots = {p.uid: self.obj_rot(p.uid) for p in self.placed}
+
+        def obj_rect(p, dx=0.0, dy=0.0):      # an object's box seen from above: (x0, y0, x1, y1)
+            xy = (W.box_points(catalog.meta(p.item)["size"], 2) @ rots[p.uid].T)[:, :2] + np.asarray(p.pos[:2])
+            return (xy[:, 0].min() + dx, xy[:, 1].min() + dy, xy[:, 0].max() + dx, xy[:, 1].max() + dy)
+
+        def rect_pts(r, n=7):
+            return [(a, b) for a in np.linspace(r[0], r[2], n) for b in np.linspace(r[1], r[3], n)]
+
+        def in_rect(r, x, y, mg):
+            return r[0] - mg <= x <= r[2] + mg and r[1] - mg <= y <= r[3] + mg
+
+        def moved(st, dx, dy):
+            c = copy.copy(st)
+            c.pos = (st.pos[0] + dx, st.pos[1] + dy)
+            return c
+
+        others = [st for st in self.stations if id(st) not in group]
+        loose = [p for p in self.placed if p.uid not in mine]
+        loose_r = [(p, obj_rect(p)) for p in loose]
+        own_r = [obj_rect(p) for p in objs]
+        pts = [pt for st in sts for pt in st.area_points()] + [pt for r in own_r for pt in rect_pts(r)]
+        xs, ys = [x for x, _ in pts], [y for _, y in pts]
+        w, h = max(xs) - min(xs), max(ys) - min(ys)
+        gap = 0.4
+        steps = sorted({(i * (w + gap), j * (h + gap)) for i in range(-4, 5) for j in range(-4, 5) if (i, j) != (0, 0)},
+                       key=lambda v: (v[0] ** 2 + v[1] ** 2, -v[0], v[1]))
+
+        def clear(dx, dy) -> bool:
+            if any(max(abs(x + dx), abs(y + dy)) > W.FLOOR_HALF for x, y in pts):
+                return False
+            new_sts = [moved(st, dx, dy) for st in sts]
+            new_r = [(r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy) for r in own_r]
+            for n in new_sts:
+                for o in others:          # stations keep their usual distance from each other
+                    if (any(o.claims(x, y, 0.15) for x, y in n.area_points())
+                            or any(n.claims(x, y, 0.15) for x, y in o.area_points())):
+                        return False
+                for p, r in loose_r:      # nothing lying (or standing) where a copied station goes
+                    if any(n.claims(x, y, 0.02) for x, y in rect_pts(r, 5)) or \
+                            any(in_rect(r, x, y, 0.02) for x, y in n.area_points()):
+                        return False
+            for r in new_r:
+                for o in others:
+                    if any(o.claims(x, y, 0.05) for x, y in rect_pts(r, 5)):
+                        return False
+                for p, q in loose_r:
+                    if any(in_rect(q, x, y, 0.02) for x, y in rect_pts(r, 5)) or \
+                            any(in_rect(r, x, y, 0.02) for x, y in rect_pts(q, 5)):
+                        return False
+            return True
+
+        def renamed(d, old, new):
+            if not d:
+                return None
+            pre = f"obj_{old}__"
+            return {f"obj_{new}__" + k[len(pre):]: v for k, v in d.items() if k.startswith(pre)} or None
+
+        builds = 0
+        with self.lock:
+            state = self.scene_state()
+            for dx, dy in steps:
+                if not clear(dx, dy):
+                    continue
+                if builds >= 4:
+                    break
+                builds += 1
+                new_sts, new_objs = [], []
+                for st in sts:
+                    c = copy.deepcopy(st)
+                    c.uid = self._new_station_uid()
+                    c.pos = (st.pos[0] + dx, st.pos[1] + dy)
+                    c.name = f"{(st.name or f'Robot {st.uid[2:]}').strip()} copy"[:40]
+                    self.stations.append(c)
+                    new_sts.append(c.uid)
+                for p in objs:
+                    uid = self.new_uid(p.item)
+                    self.placed.append(W.Placed(uid, p.item, (p.pos[0] + dx, p.pos[1] + dy, p.pos[2]), p.yaw,
+                                                None if p.quat is None else tuple(p.quat),
+                                                renamed(p.joints, p.uid, uid), renamed(p.parts, p.uid, uid)))
+                    new_objs.append(uid)
+                self.rebuild(sync=False)
+                for st, u in zip(sts, new_sts):       # each copy's robot posed as its original is now
+                    self._copy_arm(st.uid, u)
+                mujoco.mj_forward(self.m, self.d)
+                keys = {("object", u) for u in new_objs} | {(k, u) for u in new_sts for k in ("robot", "table")}
+                if self.scene_mode == "free" and any(v > OVERLAP_OK for v in self._sunk(keys).values()):
+                    self.restore_scene(state)     # it would go inside something: the next spot
+                    continue
+                self.active_station = new_sts[0]
+                return {"stations": new_sts, "objects": new_objs}
+        raise RobotError("no free space for a copy of all of that")
 
     def clear(self):
         """Take every object away (the stations stay)."""
