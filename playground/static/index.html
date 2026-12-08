@@ -2853,11 +2853,12 @@ document.addEventListener('visibilitychange', () => {
 });
 // The selected station's cameras (what its AI sees), small in the lower left: two for a one-arm
 // robot, the four of a two-arm ALOHA, the head and two wrists of an FR3 Duo.
-const CAM_NAMES = {head: 'Head', overhead: 'Overhead', wrist: 'Wrist', low: 'Low', left_wrist: 'Left wrist', right_wrist: 'Right wrist'};
+const CAM_NAMES = {head: 'Head', overhead: 'Overhead', wrist: 'Wrist', low: 'Low', left_wrist: 'Left wrist', right_wrist: 'Right wrist', front: 'Front', rear: 'Rear'};
 const EXP_ICON = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#111827" stroke-width="1.5" stroke-linecap="round"><path d="M7 1 H11 V5 M5 11 H1 V7 M11 1 L7 5 M1 11 L5 7"/></svg>';
 function stationCams() {
   const r = S.scene && S.scene.mode === 'free' ? curStation().robot : '';
-  return r === 'aloha' ? ['overhead', 'low', 'left_wrist', 'right_wrist']
+  return r === 'lite3' ? ['front'] : r === 'm20' ? ['front', 'rear']      // the robot dogs
+    : r === 'aloha' ? ['overhead', 'low', 'left_wrist', 'right_wrist']
     : r === 'fr3_duo' || r === 'g1' || r === 'rby1' ? ['head', 'left_wrist', 'right_wrist'] : ['overhead', 'wrist'];
 }
 function openCams() {
@@ -3172,7 +3173,7 @@ async function pollData() {
   const key = stBase();
   try {
     const st = await (await fetch(key + '/state', {headers: {'X-Browser-Id': BID}})).json();
-    if (key !== stBase() || !(st.joint_positions || st.left)) return;
+    if (key !== stBase() || !(st.joint_positions || st.left || st.body)) return;
     S.data = {key, st}; S.dataAt = Date.now();
     if (S.scene && !S.scene.paused) S.liveAt = Date.now();
   } catch (e) {}
@@ -3197,6 +3198,19 @@ function renderData() {
   const stop = d.mode === 'protective_stop';
   $('dSafety').className = 'badge' + (stop ? ' stop' : ''); $('dSafety').textContent = stop ? 'Safety stop' : 'No safety stop';
   $('dSafety').title = stop ? (d.protective_stop_reason || '') : '';
+  if (d.body && d.body.velocity_command) {      // a robot dog: its joints, IMU and walking command
+    const b = d.body, deg = (x) => (x * 180 / Math.PI).toFixed(1) + '°';
+    $('dJoints').innerHTML = b.joint_positions.map((q, i) => `<tr><td>${esc(b.joint_names[i] || 'Joint ' + (i + 1))}</td><td>${f3(q)}</td><td>${f2((b.joint_velocities || [])[i] || 0)}</td></tr>`).join('');
+    const [ro, pi, ya] = (b.imu || {}).roll_pitch_yaw || [0, 0, 0], c = b.velocity_command;
+    const rows = [['Body roll, pitch, yaw', [ro, pi, ya].map(deg).join(', ')],
+                  ['Walking', b.walking ? 'Yes' : 'No'],
+                  ['Walk command (forward, left, turn)', `${f2(c[0])} m/s, ${f2(c[1])} m/s, ${f2(c[2])} rad/s`],
+                  ['Fallen over', b.fallen ? 'Yes' : 'No'],
+                  ['Robot clock', (d.time || 0).toFixed(3) + ' s']];
+    if (stop) rows.unshift(['Stop reason', d.protective_stop_reason || '']);
+    $('dTel').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+    return;
+  }
   // A two-arm robot (ALOHA) reports each arm under "left" and "right".
   const arms = d.left ? [['Left ', d.left], ['Right ', d.right]] : [['', d]];
   $('dJoints').innerHTML = arms.map(([n, a]) => a.joint_positions.map((q, i) => `<tr><td>${n}${n ? 'j' : 'J'}oint ${i + 1}</td><td>${f3(q)}</td><td>${f2((a.joint_velocities || [])[i] || 0)}</td></tr>`).join('')).join('');

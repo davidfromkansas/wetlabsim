@@ -118,7 +118,7 @@ DOCS_LEVELS = ("standard", "assisted")
 # The robots with a "standard" kit (the maker's own documents): the model folder each gets.
 STANDARD_KITS = {"franka": "franka_emika_panda", "aloha": "aloha", "fr3_duo": "franka_fr3_duo", "g1": "unitree_g1",
                  "piper": "agilex_piper", "n220": "comau_n220", "crx30ia": "fanuc_crx30ia",
-                 "rby1": "rainbow_robotics_rby1"}
+                 "rby1": "rainbow_robotics_rby1", "lite3": "deep_robotics_lite3", "m20": "deep_robotics_m20"}
 # The arms from MuJoCo Menagerie: their own model folders, plus the gripper we mount on some.
 from .menagerie_arms import ARMS as _MENAGERIE_ARMS
 STANDARD_KITS.update({r: a["folder"] for r, a in _MENAGERIE_ARMS.items()})
@@ -129,7 +129,8 @@ KIT_GRIPPERS = {r: {"robotiq": "robotiq_2f85", "franka_hand": "franka_hand"}[a["
 KIT_LEAVE_OUT = ("*.md", "conversion.json", "scene.xml", "*.patch", "*.png", "tablelegs.obj", "tabletop.obj",
                  "small_meta_table_diffuse.png", "extrusion_*.stl", "overhead_mount.stl", "wormseye_mount.stl",
                  "corner_bracket.stl", "angled_extrusion.stl",
-                 "locomotion", "sonic")   # the G1's whole-body controller runs in the robot, not the agent's
+                 "locomotion", "sonic",   # the G1's whole-body controller runs in the robot, not the agent's
+                 "policy.onnx", "simready")   # nor do the dogs' walking controllers; their looks stay out too
 
 # Written per run from the task and the station's site, not part of the robot's starter kit.
 PER_RUN_FILES = {"GOAL.md", "SITE.md", "cameras.json"}
@@ -171,7 +172,7 @@ def prepare_workspace(workspace: pathlib.Path, client: pathlib.Path, robot: str,
                      " from the manual's lab bench, SITE.md is right.")
     else:
         if robot not in STANDARD_KITS:
-            raise SystemExit("the standard docs level exists only for the Franka, the ALOHA, the FR3 Duo, the G1, the PiPER, the N-220, the CRX-30iA, the RB-Y1 and the Menagerie arms; use --docs assisted")
+            raise SystemExit("the standard docs level exists only for the Franka, the ALOHA, the FR3 Duo, the G1, the PiPER, the N-220, the CRX-30iA, the RB-Y1, the Lite3, the M20 and the Menagerie arms; use --docs assisted")
         kit = STANDARD_KITS[robot]
         from .datasheets import DIRS, fetch
         fetch(robot=robot)

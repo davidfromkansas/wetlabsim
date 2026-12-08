@@ -47,6 +47,8 @@ HUMANOID_GAP = 0.15
 # A wheeled humanoid (the RB-Y1) stands on the floor too: its base's centre this far back from the
 # table's near edge (m), the front of its base (30 cm ahead of the centre) 6 cm clear of the edge.
 MOBILE_GAP = 0.36
+# A robot dog stands on the floor too: its body's centre this far back from the table's near edge (m).
+DOG_GAP = 0.6
 STATION_TABLE = "table_packing"
 # A big floor-standing arm stands on the floor too, facing its table (or pallet, or car) from
 # further back. Per robot: its base's centre to the table's near edge (m), the room its base and
@@ -340,7 +342,7 @@ class Station:
         table, not on it."""
         from wetlabsim import scene as WS
         P = WS.ROBOTS[self.robot]
-        return bool(P.get("humanoid") or P.get("mobile") or P.get("floor"))
+        return bool(P.get("humanoid") or P.get("mobile") or P.get("floor") or P.get("legged"))
 
     @property
     def floor_arm(self) -> dict | None:
@@ -353,6 +355,8 @@ class Station:
         from wetlabsim import scene as WS
         if self.floor_arm:
             return self.floor_arm["gap"]
+        if WS.ROBOTS[self.robot].get("legged"):
+            return DOG_GAP
         return MOBILE_GAP if WS.ROBOTS[self.robot].get("mobile") else HUMANOID_GAP
 
     @property
