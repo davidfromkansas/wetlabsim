@@ -1102,14 +1102,19 @@ def profile(robot: str | None = None) -> dict:
     return ROBOTS[robot_name(robot)]
 
 
-def _add_wrist_camera(body, cam_pos, target):
-    """A RealSense-style camera on the gripper, looking along the fingers."""
+# The wrist cameras on our grippers aim at the fingertips: 15 mm past the TCP, so whatever the
+# hand is closing on sits in the middle of the picture with both fingers in view.
+WRIST_AIM = 0.015
+
+
+def _add_wrist_camera(body, cam_pos, target, fovy=None):
+    """A RealSense D405 on the gripper (58 degree vertical view at 640 x 480), aimed at target."""
     cam_pos, target = np.asarray(cam_pos, float), np.asarray(target, float)
     f = target - cam_pos
     f /= np.linalg.norm(f)
     x = np.array([0.0, -1.0, 0])
     y = np.cross(-f, x)   # MuJoCo cameras look along their -z axis
-    cam = body.add_camera(name="wrist", pos=cam_pos.tolist(), fovy=70)
+    cam = body.add_camera(name="wrist", pos=cam_pos.tolist(), fovy=fovy or D405_FOVY)
     cam.alt.type = mujoco.mjtOrientation.mjORIENTATION_XYAXES
     cam.alt.xyaxes = [*x, *y]
 
@@ -1155,7 +1160,7 @@ def _franka(world, mount="robot_mount", prefix=""):
     # The Panda estimates the external wrench at the flange from its joint torque sensors;
     # measure it where the hand bolts on.
     hand.add_site(name="ft_site", pos=[0, 0, 0], size=[0.004] * 3, group=5)
-    _add_wrist_camera(hand, [-0.075, 0.0, 0.04], [0.0, 0.0, 0.22])
+    _add_wrist_camera(hand, [-0.075, 0.0, 0.04], [0.0, 0.0, 0.1034 + WRIST_AIM])
     for body in arm.bodies:   # Franka's controller compensates for gravity
         body.gravcomp = 1.0
     _match_options(arm, world=world)
@@ -1180,7 +1185,7 @@ def _ur5e(world, mount_site="robot_mount", prefix=""):
     # Force/torque sensing site where the gripper bolts onto the wrist flange.
     mount = grip.body("base_mount")
     mount.add_site(name="ft_site", pos=[0, 0, 0], size=[0.004] * 3, group=5)
-    _add_wrist_camera(grip.body("base"), [-0.085, 0.0, 0.07], [0.0, 0.0, 0.20])
+    _add_wrist_camera(grip.body("base"), [-0.085, 0.0, 0.07], [0.0, 0.0, ROBOTIQ_PINCH + WRIST_AIM])
 
     # Real UR arms compensate for gravity in their controller; do the same here.
     for spec in (arm, grip):
@@ -1198,6 +1203,10 @@ def _ur5e(world, mount_site="robot_mount", prefix=""):
 # The PiPER's tool centre point: between the finger pads, 15 mm back from the fingertips (the
 # pads end 135 mm past the gripper's mounting face, link6's origin in Menagerie's model).
 PIPER_TCP = 0.12
+# The PiPER's wrist camera, out to the side of the finger housings so they don't fill the view.
+PIPER_WRIST_CAM = [-0.095, 0.0, 0.03]
+# The Robotiq 2F-85's pinch point (its TCP) in the frame of its body "base" (Menagerie's 2f85.xml).
+ROBOTIQ_PINCH = 0.145
 
 
 def _piper(world, mount_site="robot_mount", prefix=""):
@@ -1218,7 +1227,7 @@ def _piper(world, mount_site="robot_mount", prefix=""):
     hand = arm.body("link6")
     # Tool centre point between the finger pads; z out of the gripper, the fingers close along y.
     hand.add_site(name="tcp", pos=[0, 0, PIPER_TCP], size=[0.004] * 3, group=5)
-    _add_wrist_camera(hand, [-0.07, 0.0, 0.03], [0.0, 0.0, 0.22])
+    _add_wrist_camera(hand, PIPER_WRIST_CAM, [0.0, 0.0, PIPER_TCP + WRIST_AIM])
     _match_options(arm, world=world)       # every body has gravity compensation already
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -1283,7 +1292,7 @@ def _vacuum_tool(arm, robot: str):
             g.gap = VACUUM_REACH
     tool.add_site(name="tcp", pos=[0, 0, drop], size=[0.006] * 3, group=5)
     # the tool's camera: under the frame between the cups, looking the way the cups face
-    _add_wrist_camera(tool, [t["camera"], 0.0, zf + b + 0.01], [t["camera"], 0.0, zf + b + 1.0])
+    _add_wrist_camera(tool, [t["camera"], 0.0, zf + b + 0.01], [t["camera"], 0.0, zf + b + 1.0], fovy=70)
     act = arm.add_actuator(name="vacuum", trntype=mujoco.mjtTrn.mjTRN_BODY, target="tool")
     act.gaintype = mujoco.mjtGain.mjGAIN_FIXED
     act.biastype = mujoco.mjtBias.mjBIAS_NONE

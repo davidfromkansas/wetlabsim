@@ -70,7 +70,7 @@ def _j(*names):
 #   grip: its own gripper's actuator and joint, finger joint travel (open, closed) and the
 #     actuator's command for open and closed
 #   ft: the body/site the arm measures external force at (None: no force sensing)
-#   cam: the wrist camera's place in the TCP frame: (back along -x, back along -z) (m)
+#   cam: the wrist camera's place in the TCP frame: (along x, along z) (m), aimed at the fingertips
 ARMS = {
     "arx_l5": dict(
         folder="arx_l5", file="arx_l5.xml", name="ARX L5", maker="ARX Robotics",
@@ -119,6 +119,7 @@ ARMS = {
                   grip_open=0.038, grip_closed=0.0, grip_ctrl_range=(0.038, 0.0),
                   fingers=("link_left_finger", "lf_rot", "lf_down", "link_right_finger", "rf_rot", "rf_down"),
                   stiffen=(1000.0, 20.0)),
+        cam=(0.07, -0.07),      # the wrist camera: on the other side the fingers' broad plates fill the view
         ready_at=(0.305, 0.0915), reach_mm=807, payload_kg=1.5, joints=6,
         max_opening_mm=75, joint_vmax=np.full(6, 1.5), cart_vmax=0.5, rot_vmax=3.0),
     "gen3": dict(
@@ -212,7 +213,8 @@ ARMS = {
         grip=dict(gripper="Servo-driven jaw", grip_actuator="Jaw", grip_joint="Jaw",
                   grip_open=1.75, grip_closed=-0.174, grip_ctrl_range=(1.75, -0.174), grip_force_at="actuator",
                   fingers=("Fixed_Jaw", "Moving_Jaw")),
-        reach_mm=300, payload_kg=0.2, joints=5, cam=(-0.04, -0.04),
+        # the camera on the fixed jaw's side: on the other, the moving jaw fills half the view
+        reach_mm=300, payload_kg=0.2, joints=5, cam=(0.04, -0.04),
         joint_vmax=np.full(5, 1.5), cart_vmax=0.3, rot_vmax=3.0),
     "lite6": dict(
         folder="ufactory_lite6", file="lite6_gripper_wide.xml", name="UFACTORY Lite 6", maker="UFACTORY",
@@ -223,6 +225,7 @@ ARMS = {
                   grip_ctrl_range=(-10.0, 10.0), grip_force_at="actuator",
                   fingers=("gripper_left_finger", "gripper_right_finger")),
         reach_mm=440, payload_kg=0.6, joints=6,
+        cam=(0.09, -0.025),        # on the side away from the gripper housing (which hides the fingers from the other)
         max_opening_mm=38, joint_vmax=np.full(6, np.pi), cart_vmax=0.5, rot_vmax=3.0),
     "xarm7": dict(
         folder="ufactory_xarm7", file="xarm7.xml", name="UFACTORY xArm 7", maker="UFACTORY",
@@ -245,6 +248,7 @@ ARMS = {
         grip=dict(gripper="Z1 gripper", grip_actuator="motorGripper", grip_joint="jointGripper",
                   grip_open=-1.518, grip_closed=0.0, grip_ctrl_range=(-1.518, 0.0), grip_force_at="actuator",
                   fingers=("link06", "gripperMover"), stiffen=(100.0, 2.0)),
+        cam=(-0.12, -0.03),      # the wrist camera: clear of the jaw's housing
         reach_mm=740, payload_kg=2, joints=6,
         joint_vmax=np.full(6, np.pi), cart_vmax=0.5, rot_vmax=3.0),
     "ur10e": dict(
@@ -281,7 +285,7 @@ def _load(robot):
 def build(world, robot: str, mount_site: str = "robot_mount", prefix: str = ""):
     """Attach one of ARMS at a mount site, with its gripper, TCP, wrist camera and (where the
     arm senses force) force/torque sensors."""
-    from .scene import ASSETS, _match_options, _set_material
+    from .scene import ASSETS, ROBOTIQ_PINCH, WRIST_AIM, _match_options, _set_material
     A = ARMS[robot]
     P = profile(robot)
     arm = _load(robot)
@@ -312,7 +316,7 @@ def build(world, robot: str, mount_site: str = "robot_mount", prefix: str = ""):
             specs.append(grip)
             # The camera beside the gripper, as on the UR5e (unless the arm has its own).
             if not A.get("camera"):
-                _camera(hand_body, [-0.085, 0.0, 0.07], [0.0, 0.0, 0.20], (0, -1, 0))
+                _camera(hand_body, [-0.085, 0.0, 0.07], [0.0, 0.0, ROBOTIQ_PINCH + WRIST_AIM], (0, -1, 0))
             _match_options(arm, grip, world=world)
             for s in (arm, grip):
                 for b in s.bodies:
@@ -338,7 +342,7 @@ def build(world, robot: str, mount_site: str = "robot_mount", prefix: str = ""):
             h = hand.body("hand")
             h.add_site(name="tcp", pos=[0, 0, 0.1034], size=[0.004] * 3, group=5)
             h.add_site(name="ft_site", pos=[0, 0, 0], size=[0.004] * 3, group=5)
-            _camera(h, [-0.075, 0.0, 0.04], [0.0, 0.0, 0.22], (0, -1, 0))
+            _camera(h, [-0.075, 0.0, 0.04], [0.0, 0.0, 0.1034 + WRIST_AIM], (0, -1, 0))
             _match_options(arm, hand, world=world)
             for s in (arm, hand):
                 for b in s.bodies:
@@ -352,11 +356,11 @@ def build(world, robot: str, mount_site: str = "robot_mount", prefix: str = ""):
         pos, z, y = _jaw_tcp(robot) if A["tcp"] is None else _tip_tcp(robot)
         q = _quat_from_axes(z, y)
         hb.add_site(name="tcp", pos=list(pos), quat=list(q), size=[0.004] * 3, group=5)
-        # The camera in the TCP frame: behind the fingers and to the side (-x), looking along them.
+        # The camera in the TCP frame: behind the fingers and to the side (-x), aimed at the fingertips.
         R = np.zeros(9); mujoco.mju_quat2Mat(R, q); R = R.reshape(3, 3)
         bx, bz = A.get("cam", (-0.07, -0.07))
         cpos = np.asarray(pos) + R @ np.array([bx, 0, bz])
-        target = np.asarray(pos) + R @ np.array([0, 0, 0.12])
+        target = np.asarray(pos) + R @ np.array([0, 0, WRIST_AIM])
         if not A.get("camera"):
             _camera(hb, cpos, target, -R[:, 1])
         for g in arm.geoms:
@@ -393,7 +397,8 @@ def build(world, robot: str, mount_site: str = "robot_mount", prefix: str = ""):
 
 
 def _camera(body, cam_pos, target, xaxis):
-    """A RealSense-style camera on the gripper, looking at target (body frame), image x along xaxis."""
+    """A RealSense D405 on the gripper (58 degree vertical view at 640 x 480), looking at target
+    (body frame), image x along xaxis."""
     cam_pos, target = np.asarray(cam_pos, float), np.asarray(target, float)
     f = target - cam_pos
     f /= np.linalg.norm(f)
@@ -401,7 +406,8 @@ def _camera(body, cam_pos, target, xaxis):
     x = x - (x @ f) * f
     x /= np.linalg.norm(x)
     y = np.cross(-f, x)       # MuJoCo cameras look along their -z axis
-    cam = body.add_camera(name="wrist", pos=cam_pos.tolist(), fovy=70)
+    from .scene import D405_FOVY
+    cam = body.add_camera(name="wrist", pos=cam_pos.tolist(), fovy=D405_FOVY)
     cam.alt.type = mujoco.mjtOrientation.mjORIENTATION_XYAXES
     cam.alt.xyaxes = [*x, *y]
 
