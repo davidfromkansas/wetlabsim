@@ -1688,6 +1688,12 @@ class Quadruped(Arm):
     POSTURE = {"lite3": (30.0, 45.0), "m20": (60.0, 60.0)}
     # Joint damping mode's gain (its swing_leg_kd: Lite3 2.5, M20 4 on the legs and 1 on the wheels).
     DAMPING = {"lite3": np.full(12, 2.5), "m20": np.array([4.0, 4.0, 4.0, 1.0] * 4)}
+    # Standing still, the wheeled M20 uses DEEP Robotics' standing control (M20_rl_deploy
+    # standup_state.hpp, m20_control_parameters.cpp): the legs held where they are (kp 200, kd 4)
+    # and the wheels held still by damping (kd 1). Its walking policy, given a zero command, lets
+    # the wheels creep (a few cm/s, in DEEP Robotics' own simulator too).
+    HOLD = {"m20": (np.array([200.0, 200.0, 200.0, 0.0] * 4), np.array([4.0, 4.0, 4.0, 1.0] * 4))}
+    _hold = None
 
     def __init__(self, sim: "Sim", robot: str, prefix: str = "", uid: str = "robot",
                  world_cameras: str | None = None):
@@ -1738,6 +1744,7 @@ class Quadruped(Arm):
         self.fallen = ""
         self.walker.reset()
         self._next_policy = None
+        self._hold = None                 # the M20 standing still: the joint angles it holds
         self.events = []
         self.state_log = []
         self.recording_from = self.sim.d.time
@@ -1784,20 +1791,21 @@ class Quadruped(Arm):
         q, dq = d.qpos[self.leg_qadr], d.qvel[self.leg_dadr]
         if self.fallen:
             tau = -self.DAMPING[self.robot] * dq          # joint damping mode
+        elif self.robot in self.HOLD and self.motion is None and (self._hold is not None or self._settled()):
+            if self._hold is None:                        # from walking to standing control
+                self._hold = q.copy()
+            reason = self._tipped()
+            if reason:
+                self._fall(reason)
+                return
+            kp, kd = self.HOLD[self.robot]
+            tau = kp * (self._hold - q) - kd * dq
         else:
             if self._next_policy is None or d.time + 1e-9 >= self._next_policy:
                 self._next_policy = (self._next_policy or d.time) + self.walker.s.period
                 reason = self._tipped()
                 if reason:
-                    self.fallen = reason
-                    self.mode, self.stop_reason = "protective_stop", reason
-                    self.walker.cmd[:] = 0
-                    if self.motion is not None:
-                        self.motion.result = "protective_stop: " + reason
-                        self.motion.done.set()
-                        self.motion = None
-                    self.log_event("protective_stop", reason=reason)
-                    d.ctrl[self.leg_act] = 0
+                    self._fall(reason)
                     return
                 mo = self.motion
                 if mo is not None and d.time - mo.t0 >= mo.times[-1]:
@@ -1808,6 +1816,22 @@ class Quadruped(Arm):
                 self.walker.step(d.sensor(self.imu["gyro"]).data, d.sensor(self.imu["quat"]).data, q, dq)
             tau = self.walker.torques(q, dq)
         d.ctrl[self.leg_act] = np.clip(tau, self.tau_lo, self.tau_hi)
+
+    def _fall(self, reason: str):
+        self.fallen = reason
+        self.mode, self.stop_reason = "protective_stop", reason
+        self.walker.cmd[:] = 0
+        if self.motion is not None:
+            self.motion.result = "protective_stop: " + reason
+            self.motion.done.set()
+            self.motion = None
+        self.log_event("protective_stop", reason=reason)
+        self.sim.d.ctrl[self.leg_act] = 0
+
+    def _settled(self) -> bool:
+        """Slow enough to switch from walking to standing control (the body nearly still)."""
+        v = self.sim.d.qvel[self.free_dadr:self.free_dadr + 6]
+        return bool(np.linalg.norm(v[:3]) < 0.1 and np.linalg.norm(v[3:]) < 0.3)
 
     # ------------------------------------------------------------ commands
     def walk(self, vx=0.0, vy=0.0, yaw_rate=0.0, seconds=1.0) -> Motion:
@@ -1826,6 +1850,10 @@ class Quadruped(Arm):
             if self.motion is not None:
                 self.motion.result = "replaced by a new command"
                 self.motion.done.set()
+            if self._hold is not None:                    # from standing control back to walking
+                self._hold = None
+                self.walker.reset()
+                self._next_policy = None
             self.walker.cmd[:] = cmd
             mo = Motion(self.sim.d.time, np.array([0.0, seconds]), np.zeros((2, 0)))
             self.motion = mo

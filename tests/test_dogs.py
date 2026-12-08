@@ -79,11 +79,22 @@ def test_it_walks_turns_and_stops(robot):
     p3, _ = _pose(sim, r)
     _step(sim, 2.0)                                          # standing still after the command
     p4, _ = _pose(sim, r)
-    # standing still (the M20's controller lets its wheels creep a few cm/s, in DEEP Robotics' own sim too)
-    assert np.linalg.norm(p4[:2] - p3[:2]) < {"lite3": 0.05, "m20": 0.12}[robot] and r.mode == "running"
+    assert np.linalg.norm(p4[:2] - p3[:2]) < 0.05 and r.mode == "running"      # standing still
     st = r.state()
     assert st["body"]["velocity_command"] == [0, 0, 0] and not st["body"]["walking"]
     assert len(st["body"]["joint_positions"]) == len(DG.spec(robot).joints)
+
+
+@pytest.mark.parametrize("robot", DOGS)
+def test_it_stays_put_while_standing(robot):
+    # (the M20's walking policy alone lets its wheels creep ~3 cm/s: standing, DEEP Robotics'
+    # standing control holds it)
+    sim, r = _dog(robot)
+    _step(sim, 1.0)
+    p0, y0 = _pose(sim, r)
+    _step(sim, 20.0)
+    p1, y1 = _pose(sim, r)
+    assert np.linalg.norm(p1[:2] - p0[:2]) < 0.02 and abs(y1 - y0) < 2 and r.mode == "running"
 
 
 @pytest.mark.parametrize("robot", DOGS)

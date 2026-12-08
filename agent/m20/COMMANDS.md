@@ -28,8 +28,8 @@ with the robot.
 | `dog.is_moving()` | True while a walk command is running. |
 
 The dog follows the command only approximately: it speeds up and slows down over a moment,
-and can drift a little to one side. Standing on its wheels it can also roll slowly. Check
-where it got to with the cameras.
+and can drift a little to one side. Check where it got to with the cameras. Once it has
+stopped, it stands still: DEEP Robotics' standing control holds its legs and wheels.
 
 ## Falling over
 

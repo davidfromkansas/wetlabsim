@@ -3173,7 +3173,7 @@ async function pollData() {
   const key = stBase();
   try {
     const st = await (await fetch(key + '/state', {headers: {'X-Browser-Id': BID}})).json();
-    if (key !== stBase() || !(st.joint_positions || st.left)) return;
+    if (key !== stBase() || !(st.joint_positions || st.left || st.body)) return;
     S.data = {key, st}; S.dataAt = Date.now();
     if (S.scene && !S.scene.paused) S.liveAt = Date.now();
   } catch (e) {}

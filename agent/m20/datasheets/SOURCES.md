@@ -23,3 +23,4 @@ The product page is live: its checksum (in `sources.json`) changes when DEEP Rob
 | Mass, inertia, joint limits, motor torque limits | unchanged | DEEP Robotics' MJCF (deep_robotics_model, commit d87167d0); NVIDIA SimReady's M20 package has the same values |
 | Looks | meshes and materials | NVIDIA SimReady Central, deeproboticslab/simready-assets (CC BY 4.0) |
 | Front and rear cameras | the model's front_camera and rear_camera sites, 90° vertical field of view | DEEP Robotics' MJCF sites; field of view is ours |
+| Standing still | legs held where they stopped (kp 200, kd 4), wheels damped (kd 1) | M20_rl_deploy standup_state.hpp and m20_control_parameters.cpp (DEEP Robotics' standing control); the walking policy alone creeps ~3 cm/s at a zero command |
