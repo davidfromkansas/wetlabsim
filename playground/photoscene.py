@@ -79,7 +79,9 @@ moving parts gets them, even when the object itself is fixed: microwave, oven an
 doors, drawers, lids, laptop screens, toilet seats, windows. Each moving part is a child body with a \
 hinge (turns) or slide (moves in a line) joint at the right edge, with its axis, a limited range \
 (e.g. microwave door 0 to 110 degrees, drawer 0 to 0.40 m), damping 0.05-1 and armature 0.01 so it moves \
-calmly. Doors start closed unless open in the photo. Collision shapes are the visible shapes: build hollow \
+calmly. Doors start closed unless open in the photo: model every door, drawer and lid in its CLOSED \
+place, so joint position 0 = closed and the range opens from 0 (0 to 110, or -110 to 0); never tilt a part open \
+with euler and close it with the joint. Collision shapes are the visible shapes: build hollow \
 things hollow (a microwave cavity from 5 walls, a cup from a base and a ring of thin boxes) so things \
 can go inside them.
 Every object is tested in MuJoCo before it goes in; build it to pass:
@@ -202,7 +204,8 @@ FIX = """Your object "{name}" failed its physics check in MuJoCo:
 Here is what you wrote:
 {block}
 
-Write a fixed version of this one object: one <object> element in the same format, and nothing after it."""
+Write a fixed version of this one object: one <object> element in the same format, and nothing after it. \
+Keep every door, drawer and lid modelled closed at joint position 0."""
 
 # Digital cousin (off; David chose AI-makes-everything on Dec 7, 2026): the scene is rebuilt from library objects that do the same job as
 # what the photo shows (the same kind of thing, the same moving parts), at the photo's sizes and
