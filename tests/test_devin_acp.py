@@ -137,6 +137,8 @@ for line in sys.stdin:
         ask("invoke_subagent", {{"Prompt": "x"}})
         seen["answers"] = answers
         seen["web"] = relay([{{"googleSearch": {{}}}}])
+        if os.environ.get("FAKE_CALL"):     # one ordinary Gemini call (only where a stand-in proxy answers)
+            seen["call"] = relay([])
         out({{"jsonrpc": "2.0", "method": "session/update", "params": {{"sessionId": "s1", "update": {{
               "sessionUpdate": "tool_call", "toolCallId": "t9", "name": "run_command", "status": "completed",
               "rawInput": {{"CommandLine": "echo hi"}}}}}}}})
@@ -197,11 +199,44 @@ def test_antigravity_runs_locked_down_on_a_relay(tmp_path):
                      "input_tokens": 1000, "output_tokens": 70, "cached_tokens": 400}
 
 
-def test_antigravity_behind_the_model_proxy_keeps_its_url(tmp_path):
-    code, events = _run_agy(tmp_path, {"GEMINI_API_KEY": "run-token", "GOOGLE_GEMINI_BASE_URL": "http://proxy:1/gemini"})
+def test_antigravity_behind_the_model_proxy_goes_through_the_relay(tmp_path):
+    """On the hosted site the relay sits in front of the model proxy: it passes each call on with
+    the run token, and counts each answer's tokens as it comes (the run tag's live count)."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    got = []
+
+    class Proxy(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            got.append((self.path, self.headers.get("x-goog-api-key")))
+            body = json.dumps({"usageMetadata": {"promptTokenCount": 300, "candidatesTokenCount": 9,
+                                                 "thoughtsTokenCount": 3, "cachedContentTokenCount": 100}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        code, events = _run_agy(tmp_path, {"GEMINI_API_KEY": "run-token", "FAKE_CALL": "1",
+                                           "GOOGLE_GEMINI_BASE_URL": f"http://127.0.0.1:{srv.server_address[1]}/gemini"})
+    finally:
+        srv.shutdown()
     assert code == 0
     seen = json.loads(next(e["text"] for e in events if e.get("kind") == "says" and e["text"].startswith("{")))
-    assert seen["key"] == "run-token" and seen["base"] == "http://proxy:1/gemini"
+    assert seen["key"] == "relay" and seen["base"].startswith("http://127.0.0.1:") and seen["call"] == 200
+    assert seen["web"] == 403
+    assert got == [("/gemini/v1beta/models/x:generateContent", "run-token")]
+    usage = [e for e in events if e.get("kind") == "usage"]
+    # The relay's count came first, while Antigravity was still working; then its own totals.
+    assert (usage[0]["input_tokens"], usage[0]["output_tokens"], usage[0]["cached_tokens"]) == (300, 12, 100)
+    assert (usage[-1]["input_tokens"], usage[-1]["output_tokens"], usage[-1]["cached_tokens"]) == (1000, 70, 400)
 
 
 def test_antigravity_without_a_key_stops(tmp_path):
