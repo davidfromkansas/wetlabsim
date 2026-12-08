@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import math
+import time
 import re
 
 import mujoco
@@ -104,9 +105,23 @@ def test_inspect_catches_a_door_that_cannot_open():
         AI.inspect(_reg("Blocked cabinet", blocked, fixed=True))
 
 
-def test_inspect_catches_something_too_thin_to_stay_on_a_table():
+def test_thin_light_things_stay_on_a_table():
+    # Every shape is at least 3 mm thick and AI-made contacts are as stiff as the library's (solref
+    # 0.005 s): a sheet of paper, a fork and a plate dropped 40 cm stay on the tabletop.
+    paper = _reg("Paper sheet", '<body><geom type="box" size="0.1 0.15 0.0003" pos="0 0 0.0003" mass="0.005"/></body>')
+    assert 'size="0.1 0.15 0.0015"' in AI.get(paper)["xml"]
+    AI.inspect(paper)
+    fork = ('<body><geom type="box" size="0.012 0.06 0.001" pos="0 0.05 0.001" mass="0.02"/>'
+            '<geom type="capsule" fromto="0 -0.1 0.002 0 0 0.002" size="0.004" mass="0.03"/></body>')
+    AI.inspect(_reg("Fork", fork))
+    plate = '<body><geom type="cylinder" size="0.13 0.004" pos="0 0 0.004" mass="0.5"/></body>'
+    AI.inspect(_reg("Dinner plate", plate))
+
+
+def test_inspect_catches_something_that_passes_through_a_table():
+    soft = '<body><geom type="box" size="0.1 0.15 0.0003" pos="0 0 0.0003" mass="0.005" solref="0.2 1"/></body>'
     with pytest.raises(AI.Bad, match="passes through"):
-        AI.inspect(_reg("Paper sheet", '<body><geom type="box" size="0.1 0.15 0.0003" pos="0 0 0.0003" mass="0.005"/></body>'))
+        AI.inspect(_reg("Paper sheet", soft))
 
 
 def test_ai_items_work_like_library_items():
@@ -450,6 +465,120 @@ def test_the_scene_is_compared_with_the_photo_from_its_camera(tmp_path, monkeypa
     assert abs(counter.pos[0] - b.offset[0] - 0.3) < 1e-6 and abs(counter.pos[1] - b.offset[1] - 1.6) < 1e-6
     assert any(catalog.item(p.item)["label"] == "Stool" for p in s.placed)
     assert b.photo_scores == [5, 9]
+
+
+def test_the_scene_is_usable_while_it_is_polished(tmp_path, monkeypatch):
+    """Once placed, the scene is done and plays; the compare rounds run on a copy and each better
+    round lands in the live scene, leaving alone what the person moved meanwhile. The view looks
+    in from the photo's camera, and the photo keeps that view for a reopened session."""
+    from playground import lookcheck as LC
+    from playground.sim import PlaygroundSim
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    during = {}
+
+    def user_moves_the_microwave():
+        mw = next(p for p in s.placed if catalog.item(p.item)["label"] == "Microwave")
+        with s.lock:
+            mw.pos = (mw.pos[0] + 0.5, mw.pos[1], mw.pos[2])
+            s.rebuild(sync=False)
+        during["mw"] = mw.pos
+
+    answers = iter([
+        'SCORE: 5/10\nCounter too far left, microwave too, no mug in the photo.\n```json\n{"edits": ['
+        '{"do": "move", "id": "o1", "x": 0.3, "y": 1.6}, {"do": "move", "id": "o2", "x": -0.2, "y": 1.5}, '
+        '{"do": "remove", "id": "o3"}]}\n```', "SCORE: 9/10\nClose to the photo."])
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if not text.startswith("COMPARE WITH THE PHOTO"):
+            return PS._fake_stream(b, text, on_text) if not images else "SCORE: 9/10"
+        if "usable" not in during:
+            during["usable"] = (b.phase == "done" and b.polishing and not s.paused and b.sim is not s
+                                and not b.status()["active"] and b.status()["usable_s"] is not None)
+            user_moves_the_microwave()
+        return next(answers)
+    monkeypatch.setenv("WETLAB_SCENEGEN_FAKE", "1")
+    monkeypatch.setattr(b, "_ask", ask)
+    monkeypatch.setattr(LC, "look_object", lambda b, o, ok: ok)
+    b._run()
+    assert during["usable"] and b.phase == "done" and not b.polishing and b.sim is s
+    labels = {catalog.item(p.item)["label"]: p for p in s.placed}
+    assert "Mug" not in labels                                      # removed by the round that landed
+    c = labels["Counter"]
+    assert abs(c.pos[0] - b.offset[0] - 0.3) < 1e-6 and abs(c.pos[1] - b.offset[1] - 1.6) < 1e-6
+    assert abs(labels["Microwave"].pos[0] - during["mw"][0]) < 0.02   # where the person put it
+    assert set(b.objects) == {c.uid, labels["Microwave"].uid}
+    v = b.photo_rec["view"]
+    assert v["azimuth"] == 90.0 and abs(v["lookat"][0] - b.offset[0]) < 1e-6 and v["lookat"][1] > b.offset[1]
+    b.undo()
+    assert not s.placed
+
+
+def test_a_reopened_photo_scene_looks_in_from_the_photo(tmp_path, monkeypatch):
+    from playground import server as SV
+    monkeypatch.setattr(SV.PGHandler, "runs_dir", tmp_path, raising=False)
+    monkeypatch.setattr(SV.PGHandler, "base_url", "http://localhost", raising=False)
+    view = {"lookat": [3.0, 4.5, 1.1], "distance": 3.2, "azimuth": 90.0, "elevation": -12.0}
+    sess = SV.new_session("owner", "Photo room", layout={"stations": [], "objects": [],
+                                                         "photos": [{"id": "ab12cd34", "view": view}]})
+    try:
+        c = sess.sim.view
+        assert list(c.lookat) == view["lookat"] and c.azimuth == 90.0 and c.elevation == -12.0
+        assert sess.layout()["photos"][0]["view"] == view
+    finally:
+        sess.sim._running = False
+        SV.SESSIONS.pop(sess.id, None)
+
+
+def test_builders_start_while_the_plan_is_still_being_written(tmp_path, monkeypatch):
+    """The plan streams in; an item goes to a builder once the plan has moved past the things that
+    stand on it (so the counter's builder knows the microwave and mug are separate), and each
+    object is tested as soon as it is written."""
+    from playground import lookcheck as LC
+    from playground.sim import PlaygroundSim
+    monkeypatch.setattr(PS, "PER_BUILDER", 2)
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    _, objs = PS.parse_scene(PS.FAKE_SCENE)
+    floor = ('<object name="Floor" kind="fixed" x="0" y="1.5" z="0" yaw="0"><mujoco><worldbody><body name="f">'
+             '<geom type="box" size="1.5 1.5 0.005" rgba="0.6 0.45 0.3 1" mass="20"/></body></worldbody></mujoco></object>')
+    blocks = {o["name"]: o["block"] for o in objs}
+    blocks["Floor"] = floor
+    blocks["Chair"] = f'<object name="Chair" kind="loose" x="1.2" y="0.8" z="0" yaw="0">{MUG}</object>'
+    items = [("Floor", "fixed", 0, 1.5, 0, 3, 3, 0.01), ("Counter", "fixed", 0, 1.5, 0, 1.2, 0.6, 0.9),
+             ("Microwave", "fixed", 0.25, 1.5, 0.9, 0.5, 0.36, 0.28), ("Mug", "loose", -0.3, 1.4, 0.9, 0.08, 0.08, 0.1),
+             ("Chair", "loose", 1.2, 0.8, 0, 0.45, 0.45, 0.9)]
+    rows = [f'<item name="{n}" kind="{k}" x="{x}" y="{y}" z="{z}" yaw="0" w="{w}" d="{d}" h="{h}"/>'
+            for n, k, x, y, z, w, d, h in items]
+    state = {"plan_done": False}
+    asks = []
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if text.startswith("Plan a sim-ready"):
+            out = '<plan title="Small kitchen">'
+            for r in rows:
+                out += r
+                on_text(out)
+                time.sleep(0.3)
+            state["plan_done"] = True
+            return out + "</plan>"
+        if text.startswith("Here is the plan"):
+            want = re.search(r"ONLY these \d+ objects from the plan: (.*)\.\n", text).group(1).split("; ")
+            asks.append((want, state["plan_done"], text))
+            return '<scene title="t">' + "".join(blocks[n] for n in want) + "</scene>"
+        return "SCORE: 9/10"
+    monkeypatch.setattr(b, "_ask", ask)
+    monkeypatch.setattr(LC, "LOOK", False)
+    b._run()
+    assert b.phase == "done" and b.counts["placed"] == 5 and not b.skipped, (b.error, b.skipped)
+    early = [w for w, done, _ in asks if not done]
+    assert sorted(sum(early, [])) == ["Counter", "Floor", "Microwave", "Mug"]   # while the plan was written
+    counter = next(t for w, _, t in asks if "Counter" in w)
+    on = counter.split("Built separately")[1]
+    assert "Microwave" in on and "Mug" in on and PS.STILL_WRITING.strip()[:30] in counter
+    floor = next(p for p in s.placed if catalog.item(p.item)["label"] == "Floor")
+    counter = next(p for p in s.placed if catalog.item(p.item)["label"] == "Counter")
+    assert counter.pos[2] >= floor.pos[2] + 0.009                   # furniture stands on the floor piece
 
 
 def test_a_builder_that_leaves_an_object_out_is_asked_again(tmp_path, monkeypatch):

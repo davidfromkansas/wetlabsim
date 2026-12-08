@@ -470,11 +470,13 @@ def photo_pics(b, uids) -> list[tuple[str, bytes]]:
     return pics + scene_views(b.sim, focus, [])[:1]
 
 
-def look_photo(b) -> None:
+def look_photo(b, land=None) -> None:
     """Level 3 for a scene from a photo (photoscene.PhotoBuild): the scene drawn from the photo's
     camera next to the photo; the model moves, removes, rebuilds and adds objects (furniture too,
     since nearly everything in a photo of a room is furniture) and corrects its camera estimate.
-    Up to PHOTO_ROUNDS rounds; a round that scores lower than the scene before it is undone."""
+    Up to PHOTO_ROUNDS rounds; a round that scores lower than the scene before it is undone.
+    `land()`: called after each round of changes that scored at least as well as the best before it
+    (photoscene.PhotoBuild._land: polishing on a copy, this puts it into the live scene)."""
     from . import photoscene as PS
     s = b.sim
     best = None                      # (score, scene state, objects, camera)
@@ -510,6 +512,10 @@ def look_photo(b) -> None:
             b.camera = best[3]
             return
         best = (score, s.scene_state(), list(b.objects), dict(b.camera))
+        if rnd and land is not None:
+            land()
+            if b.stop:
+                return
         if score >= GOOD + 1 or last:
             b._think(f"\n\n**The scene against the photo: {score}/10**")
             return
@@ -775,5 +781,9 @@ def apply_edits(b, edits, ids, mid, addable: set, why: list | None = None) -> in
 
 
 def fake_look(text: str) -> str:
-    """A pretend model's look (tests, WETLAB_SCENEGEN_FAKE): fine as it is."""
+    """A pretend model's look (tests, WETLAB_SCENEGEN_FAKE): fine as it is. WETLAB_LOOK_FAKE_DELAY:
+    seconds each look takes (to watch the page while a scene is polished)."""
+    import os
+    import time
+    time.sleep(float(os.environ.get("WETLAB_LOOK_FAKE_DELAY", "0") or 0))
     return "SCORE: 9/10\nLooks like the real thing; nothing to change."

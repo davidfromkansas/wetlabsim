@@ -273,7 +273,7 @@ def main():
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--model", default="claude-fable-5-2")
     ap.add_argument("--judge-model", default="claude-opus-5-5")
-    ap.add_argument("--out", default=os.path.expanduser("~/wetlabsim-runs/photo-dec7"))
+    ap.add_argument("--out", default=os.path.expanduser("~/wetlabsim-runs/photo-dec8"))
     ap.add_argument("--no-judge", action="store_true")
     ap.add_argument("--where", choices=["local", "modal"], default="local",
                     help="where Codex runs for a ChatGPT sign-in (modal = in Modal Sandboxes, as on the site)")
@@ -309,7 +309,7 @@ def main():
     import threading
 
     def progress():
-        while b.active() or time.time() - t0 < 5:
+        while b.active() or getattr(b, "polishing", False) or time.time() - t0 < 5:
             st = b.status()
             print(f"{(time.time() - t0) / 60:5.1f} min  {st['phase']:8s} {st['counts']}  {st['now'][:50]}", flush=True)
             time.sleep(60)
@@ -349,7 +349,9 @@ def main():
     _save(sbs, out / "side_by_side.jpg")
 
     objects = moving_parts(sim, uids)
-    report = {"photo": a.photo, "model": a.model, "minutes": round(took / 60, 1), "phase": st["phase"],
+    report = {"photo": a.photo, "model": a.model, "minutes": round(took / 60, 1),
+              "usable_minutes": round((st.get("usable_s") or took) / 60, 1),
+              "photo_scores": st.get("photo_scores"), "rounds_landed": st.get("landed"), "phase": st["phase"],
               "error": st["error"], "counts": st["counts"], "skipped": st["skipped"], "camera": b.camera,
               "looks": getattr(b, "looks", []), "objects": objects,
               "moving_objects": sum(1 for o in objects if o["joints"]),
@@ -369,7 +371,7 @@ def main():
                                           / max(1, len(cl)), 2)
     (out / "report.json").write_text(json.dumps(report, indent=1))
     j = report.get("judge", {})
-    print(json.dumps({k: report.get(k) for k in ("minutes", "counts", "skipped", "moving_objects", "joints",
+    print(json.dumps({k: report.get(k) for k in ("minutes", "usable_minutes", "photo_scores", "counts", "skipped", "moving_objects", "joints",
                                                 "sweeps_failed", "grid_similarity", "checklist_score")}, indent=1))
     print("judge:", {k: j.get(k) for k in ("layout", "sizes", "colours", "overall")})
     print("gaps:", *j.get("biggest_gaps", []), sep="\n - ")

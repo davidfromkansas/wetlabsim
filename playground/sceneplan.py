@@ -78,7 +78,7 @@ def parts_on(items: list[dict], name: str, margin: float = 0.08) -> list[str]:
     """Names of the other plan items standing on or set into item `name` (their centre inside its
     footprint): they are built as separate objects, so its builder and look check must leave them out."""
     me = next((i for i in items if i.get("name") == name), None)
-    if not me:
+    if not me or is_floor(name):
         return []
     x, y, yaw = _f(me.get("x")), _f(me.get("y")), math.radians(_f(me.get("yaw")))
     hw, hd = _f(me.get("w")) / 2 + margin, _f(me.get("d")) / 2 + margin
@@ -94,6 +94,11 @@ def parts_on(items: list[dict], name: str, margin: float = 0.08) -> list[str]:
         if abs(u) <= hw and abs(v) <= hd and small and above and not re.search(r"\bwall", i["name"], re.I):
             out.append(i["name"])
     return out
+
+
+def is_floor(name: str) -> bool:
+    """The floor piece a photo's scene builds (its own wood, tiles or carpet under everything)."""
+    return bool(re.match(r"\s*floor\b", name or "", re.I))
 
 
 def _f(v) -> float:
@@ -139,7 +144,7 @@ content blocks to put after the words."""
 # ------------------------------------------------------------------ snapping to walls
 SNAP_DIST = 0.35              # m: furniture whose back is this close to a wall goes flush against it
 SNAP_TURN = 15.0              # degrees: ... when it is turned within this much of facing out of the wall
-_NOT_SNAPPED = re.compile(r"\bwindow|\bdoorway|^door\b|\bcolumn|\bpillar", re.I)
+_NOT_SNAPPED = re.compile(r"\bwindow|\bdoorway|^door\b|\bcolumn|\bpillar|^floor\b|\brug\b|\bcarpet", re.I)
 
 
 def snap_to_walls(objs: list[dict]) -> int:

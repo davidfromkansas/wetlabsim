@@ -265,6 +265,7 @@ async function loadInfo() {
   G.model = defaultModel();
   G.loaded = true;
   if (r.build && r.build.active && !(G.build && G.build.active)) follow(r.build);
+  else if (r.build && r.build.polishing && !G.polish) { follow(r.build); G.polish = r.build; polishPill(r.build); }
 }
 
 async function openCard(center = false) {
@@ -492,8 +493,14 @@ function follow(b, from = null) {
     const was = G.build && G.build.active;
     G.build = r.build; drawProg();
     if (typeof refresh === 'function' && r.build.objects !== (G.seen || 0)) { G.seen = r.build.objects; refresh(); }
+    if (!was && !r.build.active && G.polish && G.polish.id === r.build.id) {     // a photo's scene, polished meanwhile
+      G.build = null; drawProg();
+      polishPill(r.build);
+      if (!r.build.polishing) { clearInterval(G.poll); G.poll = 0; G.polish = null; if (typeof refresh === 'function') refresh(); }
+      return;
+    }
     if (was && !r.build.active) {
-      clearInterval(G.poll); G.poll = 0;
+      if (!r.build.polishing) { clearInterval(G.poll); G.poll = 0; }
       if (r.build.phase === 'done' && r.build.task) {
         for (const u of r.build.stations) S.drafts[u] = r.build.task;
         S.taskFor = null;
@@ -716,14 +723,9 @@ async function undoBuild(b) {
 
 // ------------------------------------------------ done: a pill above the menu bar
 function ready(b) {
-  const sk = b.skipped || [];
-  const what = b.photo && b.cousin && (b.counts || {}).library ? `${b.counts.library} from the library, ${b.counts.made || 0} made by AI`
-    : b.photo ? `${b.objects} object${b.objects === 1 ? '' : 's'}` : b.task ? 'Task filled in' : '';
-  done.innerHTML = `${ic('check', 16, '#4ADE80', 2.6)}<span class="t"${b.warning ? ` title="${e(cap(b.warning))}"` : ''}>${e(b.title || 'Your scene')} is ready${what ? ` <small>· ${e(what)}</small>` : ''}${sk.length ? ` <small>· left out ${e(sk.slice(0, 2).join(', '))}${sk.length > 2 ? '…' : ''}</small>` : ''}${b.warning ? ` <small class="warn">· ${e(cap(b.warning))}</small>` : ''}</span><button id="sgDUndo">${ic('undo', 13)}Undo</button><button class="x" id="sgDX" aria-label="Close">${XS}</button>`;
+  if (b.photo && b.polishing) G.polish = b;
+  polishPill(b);
   done.classList.add('open');
-  document.getElementById('sgDUndo').onclick = () => undoBuild(b);
-  document.getElementById('sgDX').onclick = hideDone;
-  clearTimeout(G.doneT); G.doneT = setTimeout(hideDone, b.warning ? 40000 : 14000);
   if (b.photo) {                  // a photo's scene has no robot yet: point at Add robot
     const ar = document.getElementById('addRobot');
     if (ar && ar.offsetParent) {
@@ -736,6 +738,26 @@ function ready(b) {
     }
   }
   G.build = null; drawProg();
+}
+// The pill over the menu bar: the scene is ready (a photo's scene is usable at once, and polished
+// against the photo in the background: each better round lands in the scene while you use it).
+function polishPill(b) {
+  const sk = b.skipped || [];
+  const what = b.photo && b.cousin && (b.counts || {}).library ? `${b.counts.library} from the library, ${b.counts.made || 0} made by AI`
+    : b.photo ? `${b.objects} object${b.objects === 1 ? '' : 's'}` : b.task ? 'Task filled in' : '';
+  const sc = b.photo_scores || [];
+  const best = sc.length ? Math.max(...sc) : null;
+  const pol = b.photo && b.polishing;
+  const tail = pol ? ` <small>· ready to use · still polishing it against your photo${best !== null ? `, ${best}/10 so far` : ''}</small>`
+    : b.photo && best !== null ? ` <small>· ${e(what)} · ${best}/10 against your photo</small>` : what ? ` <small>· ${e(what)}</small>` : '';
+  done.innerHTML = `${pol ? ring(14) : ic('check', 16, '#4ADE80', 2.6)}<span class="t"${b.warning ? ` title="${e(cap(b.warning))}"` : ''}>${e(b.title || 'Your scene')} is ready${tail}${sk.length ? ` <small>· left out ${e(sk.slice(0, 2).join(', '))}${sk.length > 2 ? '…' : ''}</small>` : ''}${b.warning ? ` <small class="warn">· ${e(cap(b.warning))}</small>` : ''}</span>${pol ? `<button id="sgDStop">${ic('stop', 10)}Stop polishing</button>` : ''}<button id="sgDUndo">${ic('undo', 13)}Undo</button><button class="x" id="sgDX" aria-label="Close">${XS}</button>`;
+  done.classList.add('open');
+  document.getElementById('sgDUndo').onclick = () => { G.polish = null; undoBuild(b); };
+  document.getElementById('sgDX').onclick = hideDone;
+  const st = document.getElementById('sgDStop');
+  if (st) st.onclick = async () => { st.disabled = true; await api('/pg/scenegen/stop', {}); };
+  clearTimeout(G.doneT);
+  if (!pol) G.doneT = setTimeout(hideDone, b.warning ? 40000 : 14000);
 }
 function hideDone() { done.classList.remove('open', 'up'); nudge.classList.remove('open'); const ar = document.getElementById('addRobot'); if (ar) ar.classList.remove('sgPulse'); }
 
