@@ -264,14 +264,13 @@ def build_command(agent: str, task: str, model: str | None, workspace: pathlib.P
         return cmd + [prompt]
     if agent == "devin":
         # Devin CLI reads AGENTS.md and the permission rules from the workspace. Like Claude's
-        # --allowedTools, only the tools it needs are pre-approved: Python, files in its
-        # workspace, and the robot's MCP tools. Anything else is refused (no one is there to
-        # approve it). Devin runs through its ACP server (devin_acp.py), which streams its
+        # --allowedTools (which allows Bash), it may run any shell command ("exec", the tool-name
+        # rule in Devin's permission docs), read and write files in its workspace, and use the
+        # robot's MCP tools. Anything else is refused (no one is there to approve it). Devin runs through its ACP server (devin_acp.py), which streams its
         # thinking, tool calls and replies as they happen; print mode only shows the answer.
         mcp = [{"name": "wetlab", "command": py, "args": ["-m", "wetlabsim.mcp_server"],
                 "env": [{"name": k, "value": v} for k, v in tool_env.items()]}]
-        perms = {"permissions": {"allow": ["Read(./**)", "Write(./**)", "Exec(python)", "Exec(python3)",
-                                           "Exec(ls)", "Exec(cat)", "mcp__wetlab__*"],
+        perms = {"permissions": {"allow": ["Read(./**)", "Write(./**)", "exec", "mcp__wetlab__*"],
                                  # The folder above the cell's, so this file doesn't name the cell's
                                  # own folder (the workspace leak check refuses files that do).
                                  # Not when that is / (the hosted image keeps the cell in /app):

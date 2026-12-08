@@ -184,3 +184,15 @@ def test_antigravity_behind_the_model_proxy_keeps_its_url(tmp_path):
 def test_antigravity_without_a_key_stops(tmp_path):
     code, events = _run_agy(tmp_path, {})
     assert code == 1 and "Gemini API key" in events[0]["text"]
+
+
+def test_devin_may_run_any_command_like_claude(tmp_path):
+    """Devin's workspace config allows every shell command (the "exec" tool-name rule), as Claude
+    Code's --allowedTools allows Bash, so neither has a shorter command list than the other."""
+    from wetlabsim import run_agent as RA
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    RA.build_command("devin", "Move the cube.", "swe-2-high", ws, tmp_path, "")
+    allow = json.loads((ws / ".devin" / "config.json").read_text())["permissions"]["allow"]
+    assert "exec" in allow and "mcp__wetlab__*" in allow
+    assert not [r for r in allow if r.startswith("Exec(")]
