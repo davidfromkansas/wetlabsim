@@ -539,6 +539,7 @@ body.rclosed #right{display:none}
   /* the same 10px from the left edge, the bottom edge and each other */
   body.freeplay.robotsel .pips,body.freeplay.robotsel #sessNav.closed ~ #stage .pips{top:auto;bottom:10px;left:10px;flex-direction:row;align-items:flex-end;gap:10px}
   body.freeplay.robotsel .pip{width:220px}
+  body.freeplay.robotsel .pips.four .pip{width:min(180px,calc((100cqw - 60px) / 4))}
 }
 #axisGuide{top:auto;bottom:14px}
 #objDrawer{bottom:78px!important}
@@ -2618,7 +2619,7 @@ function renderFeed() {
       const label = st.kind === 'reads' ? 'Read file' : st.kind === 'writes' ? 'Wrote file' : st.kind === 'looks' ? 'Look' : 'Tool';
       let text = st.kind === 'writes' ? st.text.split('\n')[0] : st.text, img = '';
       if (st.kind === 'looks') {
-        const c = /^(head|overhead|wrist|side|low|left_wrist|right_wrist) camera/.exec(st.text), f = /saved image (.+)$/.exec(st.text);
+        const c = /^(head|overhead|front|right|wrist|side|low|left_wrist|right_wrist) camera/.exec(st.text), f = /saved image (.+)$/.exec(st.text);
         if (c) img = `<img src="${stBase()}/camera/${c[1]}.jpg?t=${st.t.toFixed(3)}" alt="What the ${c[1]} camera showed at ${mmss(st.t - start)}" loading="lazy">`;
         else if (f) img = `<img src="${stBase()}/run/file?path=${encodeURIComponent(f[1])}" alt="${esc(f[1])}" loading="lazy" onerror="this.remove()">`;
         text = c ? c[1] + ' camera' : f ? f[1] : text;
@@ -2948,15 +2949,18 @@ document.addEventListener('visibilitychange', () => {
   if (window.V3) window.V3.resume(); else view.src = U('/pg/view.mjpg') + '?r=' + Date.now();
   openCams();
 });
-// The selected station's cameras (what its AI sees), small in the lower left: two for a one-arm
-// robot, the four of a two-arm ALOHA, the head and two wrists of an FR3 Duo.
-const CAM_NAMES = {head: 'Head', overhead: 'Overhead', wrist: 'Wrist', low: 'Low', left_wrist: 'Left wrist', right_wrist: 'Right wrist', front: 'Front', rear: 'Rear'};
+// The selected station's cameras (what its AI sees), small in the lower left: a one-arm robot's
+// overhead, wrist, front and (some robots) right (not in a LIBERO room), the four of a two-arm
+// ALOHA, the head and two wrists of an FR3 Duo, a robot dog's own.
+const CAM_NAMES = {head: 'Head', overhead: 'Overhead', front: 'Front', right: 'Right', rear: 'Rear', wrist: 'Wrist', low: 'Low', left_wrist: 'Left wrist', right_wrist: 'Right wrist'};
 const EXP_ICON = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#111827" stroke-width="1.5" stroke-linecap="round"><path d="M7 1 H11 V5 M5 11 H1 V7 M11 1 L7 5 M1 11 L5 7"/></svg>';
 function stationCams() {
   const r = S.scene && S.scene.mode === 'free' ? curStation().robot : '';
   return r === 'lite3' ? ['front'] : r === 'm20' ? ['front', 'rear']      // the robot dogs
     : r === 'aloha' ? ['overhead', 'low', 'left_wrist', 'right_wrist']
-    : r === 'fr3_duo' || r === 'g1' || r === 'rby1' ? ['head', 'left_wrist', 'right_wrist'] : ['overhead', 'wrist'];
+    : r === 'fr3_duo' || r === 'g1' || r === 'rby1' ? ['head', 'left_wrist', 'right_wrist']
+    : r ? ['overhead', 'wrist', ...(curStation().side_cams || (curStation().front_cam ? ['front'] : []))]
+    : ['overhead', 'wrist'];     // no scene yet (the page starting up) or Wet Lab mode
 }
 function openCams() {
   if (document.hidden) return;    // opened when the tab comes back (pauseStreams)
@@ -2968,22 +2972,26 @@ function openCams() {
     $('pips').querySelectorAll('.pip .exp').forEach(b => b.onclick = () => expandCam(b.dataset.cam));
   }
   // Each video stream holds one of the browser's six connections to the lab; four would starve
-  // the page's other requests, so four cameras take turns as still frames instead.
+  // the page's other requests, so four cameras take turns as still frames instead. With three,
+  // the first two stream and the third (a one-arm robot's front camera) updates as stills.
   clearTimeout(openCams.poll);
-  if (cams.length > 2 && !none) {
-    const imgs = [...$('pips').querySelectorAll('img[data-cam]')];
+  const all = [...$('pips').querySelectorAll('img[data-cam]')];
+  const streamed = cams.length === 3 ? all.slice(0, 2) : cams.length > 3 ? [] : all;
+  streamed.forEach(im => { im.src = none ? '' : base + `/stream/${im.dataset.cam}.mjpg?fps=4&r=` + t; });
+  if (streamed.length < all.length && !none) {
+    const imgs = all.filter(im => !streamed.includes(im));
     let i = 0;
     const next = () => {
       if ($('pips').dataset.cams !== key || stBase() !== base) return;
       const im = imgs[i++ % imgs.length], url = base + `/camera/${im.dataset.cam}.jpg?viewer=1&r=` + Date.now();
       const pre = new Image();
-      pre.onload = () => { im.src = pre.src; openCams.poll = setTimeout(next, 120); };
+      pre.onload = () => { im.src = pre.src; openCams.poll = setTimeout(next, imgs.length > 1 ? 120 : 200); };
       pre.onerror = () => { openCams.poll = setTimeout(next, 1000); };
       pre.src = url;
     };
     next();
-  } else {
-    $('pips').querySelectorAll('img[data-cam]').forEach(im => { im.src = none ? '' : base + `/stream/${im.dataset.cam}.mjpg?fps=4&r=` + t; });
+  } else if (none) {
+    all.forEach(im => { im.src = ''; });
   }
   if (S.bigCam && !cams.includes(S.bigCam)) S.bigCam = cams[0];
   openBigCam();

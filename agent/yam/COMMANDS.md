@@ -75,7 +75,7 @@ it; 0 means still moving).
 
 | Call | Returns |
 | --- | --- |
-| `r.cameras()` | Camera names: `"overhead"`, `"wrist"`. |
+| `r.cameras()` | This robot's camera names: `"overhead"`, `"wrist"`, plus any other cameras its site sheet lists. |
 | `r.get_camera_frame(name, depth=False)` | A `Frame` (below). |
 | `r.get_camera_image(name)` | The colour image as a numpy array (H × W × 3, uint8). |
 | `r.save_camera_image(name, path)` | Saves the colour image as a PNG. |

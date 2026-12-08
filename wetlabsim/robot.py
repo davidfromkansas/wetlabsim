@@ -246,8 +246,9 @@ class Robot:
         return [c for c in self._req("GET", "/info")["cameras"] if c != "side"]
 
     def get_camera_frame(self, name: str = "overhead", depth: bool = False) -> Frame:
-        """Grab a frame from 'overhead' (fixed, above the bench) or 'wrist'
-        (on the gripper). depth=True also returns a depth image (metres)."""
+        """Grab a frame from 'overhead' (fixed, above the bench), 'front' (fixed,
+        behind and above the robot, where the site sheet lists it) or 'wrist' (on the
+        gripper); cameras() lists this robot's. depth=True also returns a depth image (metres)."""
         if name == "side":
             raise RobotError("the 'side' camera is for human viewers only")
         if depth:

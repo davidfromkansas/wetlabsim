@@ -44,7 +44,7 @@ def test_it_stands_ready_with_the_gripper_down(robot):
     assert st.robot == robot and arm.n_arm == A["joints"]
     R = sim.d.site_xmat[arm.tcp_site].reshape(3, 3)
     assert R[2, 2] < -0.99                            # pointing straight down
-    assert set(arm.P["cameras"]) == {"overhead", "wrist", "side"}
+    assert set(arm.P["cameras"]) == {"overhead", "front", "wrist", "side"} | ({"right"} if robot in W.TWO_SIDE_CAMS else set())
     for cam in arm.P["cameras"].values():
         assert mujoco.mj_name2id(sim.m, mujoco.mjtObj.mjOBJ_CAMERA, cam) >= 0
     assert arm.mode == "running"

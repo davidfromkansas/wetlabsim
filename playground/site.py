@@ -7,6 +7,7 @@ its cameras.
 from __future__ import annotations
 
 import math
+import re
 
 from . import catalog
 from . import world as W
@@ -30,11 +31,13 @@ What the datasheets can't tell you: how this particular robot is set up.
 
 ## Cameras
 
-Two RGB-D cameras, 640 x 480, colour and depth (metres along the camera's z axis). The
+Three RGB-D cameras, 640 x 480, colour and depth (metres along the camera's z axis). The
 calibration is in `cameras.json`:
 
 - `overhead`: fixed above and in front of the robot, looking down at the table. Its pose
   is given in the robot base frame.
+- `front`: fixed behind the robot and off to its left, above its shoulder, looking past it
+  across its work area. Its pose is given in the robot base frame.
 - `wrist`: on the hand. Its pose is given in the TCP frame (hand-eye calibration).
 
 Poses use OpenCV camera axes (x right, y down, z forward); `rotation` maps camera
@@ -119,11 +122,13 @@ What the datasheets can't tell you: how this particular robot is set up.
 
 ## Cameras
 
-Two RGB-D cameras, 640 x 480, colour and depth (metres along the camera's z axis). The
+Three RGB-D cameras, 640 x 480, colour and depth (metres along the camera's z axis). The
 calibration is in `cameras.json`:
 
 - `overhead`: fixed high above the robot's work area, looking straight down. Its pose is given
   in the robot base frame.
+- `front`: fixed behind and above the robot, looking past it across its work area. Its pose is
+  given in the robot base frame.
 - `wrist`: on the tool, under its frame between the cups, looking the way the cups face. Its
   pose is given in the TCP frame (hand-eye calibration).
 
@@ -426,8 +431,26 @@ def site_sheet(placed: list[W.Placed], station: W.Station | None = None,
     the agent sees those with its cameras. `placed` and `stations` are kept for callers.
     A robot the user has moved, turned or raised apart from its table (Station.moved) gets
     the same sheet with its table worked out from where it is now."""
-    text = _site_sheet(station or W.default_stations()[0])
+    station = station or W.default_stations()[0]
+    text = _site_sheet(station)
+    if station.robot in W.TWO_SIDE_CAMS and not station.libero:
+        text = _with_right_camera(text)
     return text
+
+
+_COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six"]
+
+
+def _with_right_camera(text: str) -> str:
+    """A sheet listing the front camera, with the right one (world.TWO_SIDE_CAMS) listed after it
+    and counted: the front camera's mirror image on the robot's right."""
+    m = re.search(r"^- `front`:.*?\n(?=- `|\n)", text, flags=re.M | re.S)
+    if m is None or "- `right`:" in text:
+        return text
+    text = (text[:m.end()] + "- `right`: the same on the robot's right side, its mirror image. Its pose is given\n"
+            "  in the robot base frame.\n" + text[m.end():])
+    return re.sub(r"\b(One|Two|Three|Four|Five) (RGB-D )?cameras\b",
+                  lambda x: f"{_COUNT[_COUNT.index(x.group(1)) + 1]} {x.group(2) or ''}cameras", text, count=1)
 
 
 def _bare_sheet(station: W.Station) -> str:
@@ -603,10 +626,11 @@ def _site_sheet(station: W.Station) -> str:
             **common, table_line=line, robot_name=P["name"], tool=TOOL[station.robot], hand=HAND[station.robot],
             ready="[" + ", ".join(f"{v:g}" for v in P["ready_q"]) + "]")
     line = (f"The table top is the plane z = {'0' if not moved else _fmt(top - mz)}. {e[0].upper()}{e[1:]}. {floor_line}")
-    return TEMPLATE.format(**common, robot_name=P["name"],
+    text = TEMPLATE.format(**common, robot_name=P["name"],
                            mounting=(f"mounted upright on {table_txt}, on its base flange, near the middle of one long edge."
                                      if not moved else "mounted upright on its base flange, " + _mount_words(station, table_txt)),
                            origin_at="on the table top" if not moved else f"{mz * 100:.1f} cm above the floor",
                            across=" across the table" if not moved else "",
                            table_line=line, tool=TOOL[station.robot], hand=HAND[station.robot],
                            ready="[" + ", ".join(f"{v:g}" for v in P["ready_q"]) + "]")
+    return text
