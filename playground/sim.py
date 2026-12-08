@@ -157,11 +157,12 @@ class PlaygroundSim(Sim):
         # one: the robot has it where its station built one (not in a LIBERO room).
         for a in self.arms.values():
             if type(a) is Arm and self.scene_mode == "free":
-                cam = a.prefix + "front"
-                if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, cam) >= 0:
-                    a.P["cameras"] = {**a.P["cameras"], "front": cam}
-                else:
-                    a.P["cameras"].pop("front", None)
+                for k in ("front", "right"):    # "right": world.TWO_SIDE_CAMS robots only
+                    cam = a.prefix + k
+                    if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, cam) >= 0:
+                        a.P["cameras"] = {**a.P["cameras"], k: cam}
+                    else:
+                        a.P["cameras"].pop(k, None)
         self.robot_bodies = set().union(*(a.bodies for a in self.arms.values()))
         self.body_station = {}
         for uid, a in self.arms.items():
@@ -1780,6 +1781,7 @@ class PlaygroundSim(Sim):
             out["base"] = [round(float(v), 3) for v in self._base_mid(self.arms[st.uid])]
             out["bodies"] = sorted(int(b) for b in self.arms[st.uid].bodies | self.stand_bodies.get(st.uid, set()))
             out["front_cam"] = "front" in self.arms[st.uid].P["cameras"]
+            out["side_cams"] = [k for k in ("front", "right") if k in self.arms[st.uid].P["cameras"]]
         out["place"] = self.robot_place(st.uid)
         sx, sy = st.footprint()
         out["table"] = {"half": [round(sx / 2, 4), round(sy / 2, 4)], "top": round(float(st.top), 4)}

@@ -22,7 +22,7 @@ SIDE = r"(/(left|right))?"
 # A humanoid (the G1) also moves its whole body (/move, /pose, /stand), sets its hands' joints
 # (/hand) and has a head lidar (/lidar.npz). A wheeled humanoid (the RB-Y1) drives its base
 # (/drive) and moves its torso (/torso) and head (/head).
-GET_PATHS = re.compile(r"^" + SIDE + r"/(state|info|lidar\.npz|camera/(head|overhead|front|wrist|low|left_wrist|right_wrist)"
+GET_PATHS = re.compile(r"^" + SIDE + r"/(state|info|lidar\.npz|camera/(head|overhead|front|right|wrist|low|left_wrist|right_wrist)"
                        r"\.(png|jpg|rgbd\.npz|depth\.npy))$")
 POST_PATHS = {"/move_l", "/move_j", "/move_j_pose", "/stop", "/unlock_protective_stop",
               "/zero_ft_sensor", "/gripper", "/hand", "/move", "/pose", "/stand",

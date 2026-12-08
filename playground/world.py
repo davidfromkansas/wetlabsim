@@ -1157,7 +1157,8 @@ def overhead_pose(st: Station) -> tuple:
         return rx + st.floor_arm["ahead"], st.floor_arm["above"]
     x = min(rx + OVERHEAD_IN_FRONT, sx / 2 - OVERHEAD_EDGE)
     half_w = math.tan(math.radians(OVERHEAD_FOVY) / 2) * 640 / 480   # half width per metre away
-    above = min(max(OVERHEAD_ABOVE, (sy / 2) / half_w), st.WALL_ABOVE - OVERHEAD_EDGE)
+    least = OVERHEAD_ABOVE_BY.get(st.robot, OVERHEAD_ABOVE)
+    above = min(max(least, (sy / 2) / half_w), st.WALL_ABOVE - OVERHEAD_EDGE)
     return x, above
 
 
@@ -1165,32 +1166,40 @@ FRONT_FOVY = 60            # degrees (vertical); the picture is 640 x 480
 FRONT_BACK = 0.35          # how far behind the robot's mount the front camera stands (m)
 FRONT_SIDE = 0.6           # how far off to the robot's left, so the arm isn't in the way (m)
 FRONT_UP = 0.9             # and how high above the mount (m)
+# Set by David with the camera placer (Dec 8 2026): the robots that also get a "right" camera,
+# the front camera's mirror image on the robot's right (as DROID's two side cameras), and where
+# he raised the cameras: the front and right cameras' height above the mount (m), and the
+# overhead camera's least height above the table top (m).
+TWO_SIDE_CAMS = {"franka", "fr3", "fr3_v2", "lite6", "piper", "ur10e", "ur5e", "xarm7", "z1"}
+FRONT_UP_BY = {"franka": (1.213, 1.258), "ur10e": (1.256, 1.256)}
+OVERHEAD_ABOVE_BY = {"franka": 1.147}
 
 
-def front_pose(st: Station, top: float) -> tuple:
+def front_pose(st: Station, top: float, right: bool = False) -> tuple:
     """Where a one-arm robot's front camera stands and what it looks at: (position, target), in
     the station's frame (x, y, z). Like DROID's fixed external cameras, it stands behind the
     robot and off to its left, above its shoulder, and looks past the robot at its work area,
     so it sees what the robot faces out to the far end of its table (what the straight-down
     overhead camera can miss) without the arm filling the picture. It looks toward the middle
     of the robot's table, or, with no table (or the robot right over its middle), the way the
-    robot faces."""
+    robot faces. right: the mirror-image camera on the robot's right (TWO_SIDE_CAMS)."""
     rx, ry = st.robot_xy
     mz = st.mount_z
+    up = FRONT_UP_BY.get(st.robot, (FRONT_UP, FRONT_UP))[1 if right else 0]
     dx, dy = -rx, -ry                  # toward the table's middle (the station's origin)
     dist = math.hypot(dx, dy)
     if st.bare or dist < 0.15:
         dx, dy, dist = math.cos(st.robot_turn), math.sin(st.robot_turn), 1.0
     ux, uy = dx / dist, dy / dist
-    vx, vy = -uy, ux                   # the robot's left, as it faces its work
+    vx, vy = (uy, -ux) if right else (-uy, ux)   # the robot's left (or right), as it faces its work
     if st.floor_arm:                   # a big arm's: further back, aside and higher, as its reach is
         k = st.floor_arm["gap"] / 0.55
         back, side, z = st.floor_arm["base"], FRONT_SIDE + 1.2 * k, top + st.floor_arm["above"]
         ahead, tz = st.floor_arm["ahead"], top
     elif st.bare:                      # no table: a little ahead of the robot, below its mount
-        back, side, z, ahead, tz = FRONT_BACK, FRONT_SIDE, mz + FRONT_UP, 0.6, max(mz - 0.3, 0.0)
+        back, side, z, ahead, tz = FRONT_BACK, FRONT_SIDE, mz + up, 0.6, max(mz - 0.3, 0.0)
     else:
-        back, side, z = FRONT_BACK, FRONT_SIDE, max(mz, top) + FRONT_UP
+        back, side, z = FRONT_BACK, FRONT_SIDE, max(mz, top) + up
         ahead, tz = max(dist, 0.4), top
     return ((rx - ux * back + vx * side, ry - uy * back + vy * side, z),
             (rx + ux * ahead, ry + uy * ahead, tz))
@@ -1244,6 +1253,9 @@ def add_station(world: mujoco.MjSpec, st: Station, cache: set):
                 st.to_world(cx if st.floor_arm or st.bare else 0.0, ry, top), OVERHEAD_FOVY, up=(-c, -s_, 0))
         (fx, fy, fz), (tx, ty, tz) = front_pose(st, top)
         _camera(world, st.prefix + "front", st.to_world(fx, fy, fz), st.to_world(tx, ty, tz), FRONT_FOVY)
+        if st.robot in TWO_SIDE_CAMS:
+            (fx, fy, fz), (tx, ty, tz) = front_pose(st, top, right=True)
+            _camera(world, st.prefix + "right", st.to_world(fx, fy, fz), st.to_world(tx, ty, tz), FRONT_FOVY)
     if st.floor_arm:           # the audience's side view stands back to take the whole arm in
         k = st.floor_arm["gap"] / 0.55
         _camera(world, st.prefix + "side", st.to_world(rx + 1.2 * k, ry - 3.0 * k, 1.1 * k + 0.6),

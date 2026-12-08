@@ -8,6 +8,7 @@ import mujoco
 import numpy as np
 
 from playground import libero as LB
+from playground import site
 from playground import world as W
 from playground.sim import PlaygroundSim
 from wetlabsim.robot_api import GET_PATHS
@@ -86,7 +87,27 @@ def test_front_camera_sees_an_incubator_the_overhead_misses():
     assert seen["overhead"] < seen["front"], seen
 
 
+def test_right_camera_mirrors_the_front_one():
+    """The robots David picked (world.TWO_SIDE_CAMS) also get a "right" camera: the front one's
+    mirror image on the robot's right, at the heights he set."""
+    sim, uid = _lab()
+    arm, st = sim.arms[uid], sim.station(uid)
+    assert arm.P["cameras"]["right"] == st.prefix + "right"
+    (fx, fy, fz), _ = _cam_in_station(sim, st, st.prefix + "front")
+    (rx_, ry_, rz), (lx, _, lz) = _cam_in_station(sim, st, st.prefix + "right")
+    ry = st.robot_xy[1]
+    assert abs(rx_ - fx) < 1e-6 and abs((ry_ - ry) + (fy - ry)) < 1e-6      # mirror image
+    assert abs(fz - (st.mount_z + 1.213)) < 1e-3 and abs(rz - (st.mount_z + 1.258)) < 1e-3
+    assert lx > 0.5 and lz < -0.3
+    assert sim._robot_info(st)["side_cams"] == ["front", "right"]
+    assert "`right`" in site.site_sheet([], st) and "Four RGB-D cameras" in site.site_sheet([], st)
+    assert GET_PATHS.match("/camera/right.png")
+    sim2 = PlaygroundSim(stations=[])
+    u2 = sim2.add_station("arx_l5", (0, 0), 0.0, "table", starter=False)
+    assert "right" not in sim2.arms[u2].P["cameras"] and "front" in sim2.arms[u2].P["cameras"]
+
+
 def test_libero_room_keeps_its_own_two_cameras():
     sim = PlaygroundSim(stations=[])
     uid = sim.add_station("franka", (0, 0), 0.0, "libero", task=LB.tasks()[0].id)
-    assert "front" not in sim.arms[uid].P["cameras"]
+    assert not {"front", "right"} & set(sim.arms[uid].P["cameras"])

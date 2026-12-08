@@ -27,7 +27,8 @@ def look(camera: str = "overhead") -> list:
 
     camera: "overhead" (fixed above the bench, sees the whole work area),
     "front" (fixed behind and above the robot, looks past it across the work area;
-    one-arm robots in the Playground) or "wrist" (mounted on the gripper, looks where
+    one-arm robots in the Playground; some also have "right", the same on the
+    robot's right) or "wrist" (mounted on the gripper, looks where
     the fingers point). A two-arm
     robot has its own: the ALOHA "overhead", "low", "left_wrist" and "right_wrist"; the
     FR3 Duo, the G1 humanoid and the RB-Y1 "head", "left_wrist" and "right_wrist".

@@ -35,8 +35,8 @@ calibration is in `cameras.json`:
 
 - `overhead`: fixed above and in front of the robot, looking down at the table. Its pose
   is given in the robot base frame.
-- `front`: fixed behind and above the robot's shoulder, looking past the robot across its
-  work area. Its pose is given in the robot base frame.
+- `front`: fixed behind the robot and off to its left, above its shoulder, looking past it
+  across its work area. Its pose is given in the robot base frame.
 - `wrist`: on the hand. Its pose is given in the TCP frame (hand-eye calibration).
 
 Poses use OpenCV camera axes (x right, y down, z forward); `rotation` maps camera
@@ -558,10 +558,16 @@ def _site_sheet(station: W.Station) -> str:
             **common, table_line=line, robot_name=P["name"], tool=TOOL[station.robot], hand=HAND[station.robot],
             ready="[" + ", ".join(f"{v:g}" for v in P["ready_q"]) + "]")
     line = (f"The table top is the plane z = {'0' if not moved else _fmt(top - mz)}. {e[0].upper()}{e[1:]}. {floor_line}")
-    return TEMPLATE.format(**common, robot_name=P["name"],
+    text = TEMPLATE.format(**common, robot_name=P["name"],
                            mounting=(f"mounted upright on {table_txt}, on its base flange, near the middle of one long edge."
                                      if not moved else "mounted upright on its base flange, " + _mount_words(station, table_txt)),
                            origin_at="on the table top" if not moved else f"{mz * 100:.1f} cm above the floor",
                            across=" across the table" if not moved else "",
                            table_line=line, tool=TOOL[station.robot], hand=HAND[station.robot],
                            ready="[" + ", ".join(f"{v:g}" for v in P["ready_q"]) + "]")
+    if station.robot in W.TWO_SIDE_CAMS:
+        text = text.replace("Three RGB-D cameras", "Four RGB-D cameras").replace(
+            "  work area. Its pose is given in the robot base frame.\n",
+            "  work area. Its pose is given in the robot base frame.\n"
+            "- `right`: the same on the robot's right side. Its pose is given in the robot base frame.\n", 1)
+    return text
