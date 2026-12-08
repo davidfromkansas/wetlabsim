@@ -34,6 +34,7 @@ MAX_GEOMS = 160
 MAX_JOINTS = 24
 MAX_SIZE = 20.0         # m, along any side (a whole wall of a large room)
 MAX_XML = 60_000        # characters
+MIN_HALF = 0.0015        # m: every shape at least 3 mm thick, so a thin fork or plate can't slip through a tabletop
 
 # The picture an AI-made object shows where library objects show their thumbnail.
 THUMB_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">'
@@ -147,11 +148,12 @@ _POSE = {"pos", "quat", "euler", "axisangle", "xyaxes", "zaxis"}
 _ALLOWED = {
     "geom": _POSE | {"name", "type", "size", "fromto", "rgba", "material", "mass", "density", "friction",
                      "condim", "solref", "solimp", "margin", "gap", "priority", "contype", "conaffinity"},
-    "body": _POSE | {"name"},
+    "body": _POSE | {"name", "gravcomp"},     # gravcomp: a counterweighted sash, a blind's cord lock
     "joint": {"name", "type", "axis", "pos", "range", "limited", "damping", "armature", "stiffness",
               "frictionloss", "springref", "ref"},
     "inertial": {"pos", "quat", "euler", "axisangle", "mass", "diaginertia", "fullinertia"},
-    "material": {"name", "rgba", "specular", "shininess", "reflectance", "emission"},
+    "material": {"name", "rgba", "specular", "shininess", "reflectance", "emission", "texture", "texrepeat",
+                 "texuniform"},
     "site": _POSE | {"name", "type", "size", "rgba", "fromto"},
 }
 _NAME = re.compile(r"[^\w.-]")
@@ -192,12 +194,21 @@ def clean(xml: str) -> str:
     asset = root.find("asset")
     if asset is not None:
         a_out = ET.SubElement(out, "asset")
+        texs = set()
+        for t in asset.findall("texture"):     # MuJoCo's built-in patterns only: no files
+            attrs = _texture(t)
+            if attrs and len(texs) < MAX_TEXTURES:
+                texs.add(attrs["name"])
+                ET.SubElement(a_out, "texture", attrs)
         for m in asset:
             if m.tag != "material":
-                continue        # textures and meshes would read files: plain colours only
+                continue        # meshes would read files
             attrs = _attrs(m, "material")
             if "name" not in attrs:
                 continue
+            if attrs.get("texture") not in texs:
+                for k in ("texture", "texrepeat", "texuniform"):
+                    attrs.pop(k, None)
             mats.add(attrs["name"])
             ET.SubElement(a_out, "material", attrs)
     wb = root.find("worldbody")
@@ -217,19 +228,50 @@ def _attrs(el, tag: str) -> dict:
         if k not in _ALLOWED[tag]:
             continue
         v = str(v).strip()
-        if k in ("name", "material"):
+        if k in ("name", "material", "texture"):
             v = _NAME.sub("_", v)[:60]
             if not v:
                 continue
         elif k == "type":
             pass
-        elif k in ("limited",):
+        elif k in ("limited", "texuniform"):
             if v not in ("true", "false", "auto"):
                 continue
         else:
             _num_list(v)
         keep[k] = v
     return keep
+
+
+MAX_TEXTURES = 6
+TEX_PX = 512
+
+
+def _texture(t) -> dict | None:
+    """A <texture> kept only as one of MuJoCo's built-in 2D patterns (checker, flat, gradient, with
+    its marks and random dots): wood boards, tiles, a woven rug, made at compile time, never read
+    from a file. None if it isn't one."""
+    a = t.attrib
+    name = _NAME.sub("_", str(a.get("name", "")))[:60]
+    if not name or a.get("type", "2d") != "2d" or a.get("builtin") not in ("checker", "flat", "gradient") \
+            or any(k in a for k in ("file", "fileright", "fileleft", "fileup", "filedown", "filefront", "fileback",
+                                    "content")):
+        return None
+    out = {"name": name, "type": "2d", "builtin": a["builtin"]}
+    try:
+        for k in ("rgb1", "rgb2", "markrgb"):
+            if k in a:
+                v = _num_list(a[k], 3, 3)
+                out[k] = " ".join(f"{min(1.0, max(0.0, x)):g}" for x in v)
+        if a.get("mark") in ("none", "edge", "cross", "random"):
+            out["mark"] = a["mark"]
+        if "random" in a:
+            out["random"] = f"{min(1.0, max(0.0, _num_list(a['random'], 1, 1)[0])):g}"
+        for k in ("width", "height"):
+            out[k] = str(int(min(TEX_PX, max(8, _num_list(a.get(k, "256"), 1, 1)[0]))))
+    except Bad:
+        return None
+    return out
 
 
 def _copy_children(src, dst, mats, count, top=False):
@@ -248,9 +290,12 @@ def _copy_children(src, dst, mats, count, top=False):
                 raise Bad(f"geom type '{t}' isn't allowed: use box, cylinder, capsule, sphere or ellipsoid")
             if "size" not in attrs and "fromto" not in attrs:
                 raise Bad(f"a {t} geom has no size")
-            for v in _num_list(attrs.get("size", "0.01")):
+            sizes = _num_list(attrs.get("size", "0.01"))
+            for v in sizes:
                 if v < 0 or v > MAX_SIZE:
                     raise Bad(f"a geom size of {v} m is out of range")
+            if "size" in attrs and min(sizes) < MIN_HALF:     # nothing thinner than 3 mm
+                attrs["size"] = " ".join(f"{max(v, MIN_HALF):g}" for v in sizes)
             if attrs.get("material") and attrs["material"] not in mats:
                 attrs.pop("material")
             for k in ("mass", "density"):
@@ -264,6 +309,8 @@ def _copy_children(src, dst, mats, count, top=False):
             attrs["type"] = t
             count["joint"] += 1
         elif tag == "body":
+            if "gravcomp" in attrs and not 0 <= float(attrs["gravcomp"].split()[0]) <= 1:
+                attrs.pop("gravcomp")
             count["body"] += 1
         if count["geom"] > MAX_GEOMS or count["body"] > MAX_BODIES or count["joint"] > MAX_JOINTS:
             raise Bad(f"the object is too detailed (at most {MAX_BODIES} bodies, {MAX_GEOMS} geoms, "
@@ -288,6 +335,24 @@ def _name_all(root):
                 n = f"{pre}{k}"
                 el.set("name", n)
             used.add(n)
+
+
+def freeze(xml: str, joint: str) -> str:
+    """The object with one moving part held in place (its joint taken out: the part is then fixed
+    to the body it hangs on), for a part that still jams after every fix."""
+    root = ET.fromstring(xml)
+    for body in root.iter("body"):
+        for j in body.findall("joint"):
+            if j.get("name") == joint:
+                body.remove(j)
+                return ET.tostring(root, encoding="unicode")
+    raise Bad(f"no moving part named '{joint}'")
+
+
+def failing_joint(err: str) -> str | None:
+    """The moving part an inspect() failure names, if it names one."""
+    m = re.match(r"its moving part '([^']+)' ", err or "")
+    return m.group(1) if m else None
 
 
 # ------------------------------------------------------------------ measuring and testing
@@ -465,7 +530,7 @@ def _check_moving_parts(id_: str):
         if m.jnt_type[j] == int(mujoco.mjtJoint.mjJNT_HINGE):   # a long arm needs more turning force
             lever = max(0.1, float(np.linalg.norm(d.subtree_com[b] - d.xanchor[j])))
         f = 2 * 9.81 * m.body_subtreemass[b] * lever + 4 * m.dof_damping[v] * abs(hi - lo) \
-            + 2 * m.jnt_stiffness[j] * max(abs(hi), abs(lo)) + 0.05
+            + 2 * m.jnt_stiffness[j] * max(abs(hi), abs(lo)) + 2 * m.dof_frictionloss[v] + 0.05
 
         band = 0.1 * abs(hi - lo) + 1e-3          # full push until close, then easing off (a hand's PD)
         kp = f / band
@@ -478,24 +543,85 @@ def _check_moving_parts(id_: str):
         _run(m, d, seconds, each)
         d.qfrc_applied[:] = 0
 
-    for _ in range(2):              # twice over: a door opens before the drawer behind it moves
+    # Each part is judged where its own push leaves it: a sash, a blind or a lamp arm may sink back
+    # when the hand lets go (as the real one does without its counterweight), and that's no fault.
+    blocked: dict = {}
+    reach: dict = {}
+    for rnd in range(2):            # twice over: a door opens before the drawer behind it moves
         for j in joints:
             push(j, far_end(j))
+            if rnd:
+                blocked[j] = _touching(m, d, j)
+                reach[j] = abs(d.qpos[m.jnt_qposadr[j]] - start[j])
     for j in joints:
         travel = abs(far_end(j) - start[j])
-        got = abs(d.qpos[m.jnt_qposadr[j]] - start[j])
+        got = reach[j]
         if got < 0.7 * travel:
-            raise Bad(f"its moving part '{m.joint(j).name.split('__', 1)[-1]}' only opens "
-                      f"{100 * got / travel:.0f}% of its range when pushed: something blocks it (another part "
-                      "in the way, the hinge on the wrong edge or the wrong axis)")
-    for _ in range(2):
+            raise Bad(f"its moving part '{_short(m.joint(j).name)}' only opens "
+                      f"{100 * got / travel:.0f}% of its range when pushed: " + _why(blocked.get(j)))
+    for rnd in range(2):
         for j in reversed(joints):
             push(j, start[j])
+            if rnd:
+                blocked[j] = _touching(m, d, j)
+                reach[j] = abs(d.qpos[m.jnt_qposadr[j]] - start[j])
     for j in joints:
         travel = abs(far_end(j) - start[j])
-        if abs(d.qpos[m.jnt_qposadr[j]] - start[j]) > 0.3 * travel:
-            raise Bad(f"its moving part '{m.joint(j).name.split('__', 1)[-1]}' doesn't close again after "
-                      "opening: check its range and that it doesn't catch on another part")
+        if reach[j] > 0.3 * travel:
+            raise Bad(f"its moving part '{_short(m.joint(j).name)}' doesn't close again after "
+                      "opening: " + _why(blocked.get(j), closing=True))
+
+
+def _short(name: str) -> str:
+    return (name or "").split("__", 1)[-1]
+
+
+def _touching(m, d, j) -> list[tuple[str, str]]:
+    """The contacts holding joint j's part back: (its shape, the shape it runs into), named as
+    the model named them (MuJoCo's contact list after the push)."""
+    b0 = int(m.jnt_bodyid[j])
+
+    def moving(b):
+        while b > 0:
+            if b == b0:
+                return True
+            b = int(m.body_parentid[b])
+        return False
+    out = []
+    for c in d.contact[:d.ncon]:
+        g1, g2 = int(c.geom1), int(c.geom2)
+        a, b = moving(int(m.geom_bodyid[g1])), moving(int(m.geom_bodyid[g2]))
+        if a == b:
+            continue
+        mine, other = (g1, g2) if a else (g2, g1)
+        pair = (_geom_words(m, mine), _geom_words(m, other))
+        if pair not in out:
+            out.append(pair)
+    return out[:4]
+
+
+def _geom_words(m, g) -> str:
+    """A shape as the model can find it in what it wrote: its name, or (unnamed, given "g7" by
+    clean) its kind and the body it is in."""
+    n = _short(m.geom(g).name)
+    if not re.fullmatch(r"g\d+", n):
+        return n
+    kind = {0: "plane", 2: "sphere", 3: "capsule", 4: "ellipsoid", 5: "cylinder", 6: "box"}.get(int(m.geom_type[g]), "shape")
+    b = _short(m.body(int(m.geom_bodyid[g])).name)
+    return f"the {kind} at {' '.join(f'{v:.3f}' for v in m.geom_pos[g])} in body {b}"
+
+
+def _why(pairs, closing: bool = False) -> str:
+    """What blocks a moving part, in words for the model's fix."""
+    if pairs:
+        hit = "; ".join(f"its shape '{a}' runs into '{b}'" for a, b in pairs)
+        return (f"{hit}. Leave 2-3 mm of clearance along its whole path (or move its axis to the edge it "
+                "really turns on), or, if those shapes belong together, put them in the same body")
+    if closing:
+        return ("nothing blocks it, so something pulls it open: check its range starts at the closed place "
+                "(joint position 0), and its stiffness and springref")
+    return ("nothing touches it, so it is held back by its own settings: lower its damping, frictionloss "
+            "or stiffness, check its range, and that a heavy part isn't hung on a long light one")
 
 
 def _check_hollow(id_: str):
@@ -521,16 +647,18 @@ def _check_hollow(id_: str):
 
 
 def _check_drop(id_: str):
-    """A loose thing dropped 40 cm onto a 2 cm tabletop stays on top (doesn't pass through)."""
+    """A loose thing dropped 40 cm onto a 2 cm tabletop (as stiff as the playground's furniture) stays on
+    top (doesn't pass through)."""
     d0 = _REG[id_]
     if d0["fixed"]:
         return
+    half = max(0.6, 0.6 * max(d0["size"][:2]) + 0.1)     # a top wider than the thing (a duvet, a rug)
     m, d, root, bodies = _world(id_, False, pos=(0, 0, 0.92), extra=(
-        '<geom name="slab" type="box" pos="0 0 0.5" size="0.6 0.6 0.01"/>'))
+        f'<geom name="slab" type="box" pos="0 0 0.5" size="{half:.3f} {half:.3f} 0.01" solref="0.005 1"/>'))
     _run(m, d, 1.2)
     lo, hi = _bounds(m, d, bodies)
     c = d.xpos[root]
-    if abs(c[0]) < 0.6 and abs(c[1]) < 0.6 and lo[2] < 0.49 and hi[2] < 0.6:
+    if abs(c[0]) < half and abs(c[1]) < half and lo[2] < 0.49 and hi[2] < 0.6:
         raise Bad("dropped onto a tabletop it passes through it: its collision shapes are too thin; give "
                   "walls and bases at least 3 mm of thickness")
 

@@ -1071,6 +1071,13 @@ def _add_mjcf(world: mujoco.MjSpec, p: Placed, meta: dict, fixed: bool = False):
     source does."""
     if meta.get("mjcf_xml"):        # an AI-made object (playground/aimade.py): its checked model
         child = mujoco.MjSpec.from_string(meta["mjcf_xml"])
+        # Its contacts as stiff as the library's props and furniture (solref 0.005 s, MuJoCo's advice
+        # for rigid objects): at MuJoCo's default 0.02 s a fork dropped 40 cm sinks 2-3 cm into a
+        # tabletop and comes out under it. A solref the model gave itself is kept.
+        ref = list((FURNITURE if fixed else PROP)["solref"])
+        for g in child.geoms:
+            if abs(g.solref[0] - 0.02) < 1e-9 and abs(g.solref[1] - 1.0) < 1e-9:
+                g.solref = ref
     else:
         child = mujoco.MjSpec.from_file(str(catalog.ASSETS / p.item / meta["mjcf"]))
     if meta.get("hide_collision"):
