@@ -7,6 +7,7 @@ its cameras.
 from __future__ import annotations
 
 import math
+import re
 
 from . import catalog
 from . import world as W
@@ -430,8 +431,26 @@ def site_sheet(placed: list[W.Placed], station: W.Station | None = None,
     the agent sees those with its cameras. `placed` and `stations` are kept for callers.
     A robot the user has moved, turned or raised apart from its table (Station.moved) gets
     the same sheet with its table worked out from where it is now."""
-    text = _site_sheet(station or W.default_stations()[0])
+    station = station or W.default_stations()[0]
+    text = _site_sheet(station)
+    if station.robot in W.TWO_SIDE_CAMS and not station.libero:
+        text = _with_right_camera(text)
     return text
+
+
+_COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six"]
+
+
+def _with_right_camera(text: str) -> str:
+    """A sheet listing the front camera, with the right one (world.TWO_SIDE_CAMS) listed after it
+    and counted: the front camera's mirror image on the robot's right."""
+    m = re.search(r"^- `front`:.*?\n(?=- `|\n)", text, flags=re.M | re.S)
+    if m is None or "- `right`:" in text:
+        return text
+    text = (text[:m.end()] + "- `right`: the same on the robot's right side, its mirror image. Its pose is given\n"
+            "  in the robot base frame.\n" + text[m.end():])
+    return re.sub(r"\b(One|Two|Three|Four|Five) (RGB-D )?cameras\b",
+                  lambda x: f"{_COUNT[_COUNT.index(x.group(1)) + 1]} {x.group(2) or ''}cameras", text, count=1)
 
 
 def _bare_sheet(station: W.Station) -> str:
@@ -614,9 +633,4 @@ def _site_sheet(station: W.Station) -> str:
                            across=" across the table" if not moved else "",
                            table_line=line, tool=TOOL[station.robot], hand=HAND[station.robot],
                            ready="[" + ", ".join(f"{v:g}" for v in P["ready_q"]) + "]")
-    if station.robot in W.TWO_SIDE_CAMS:
-        text = text.replace("Three RGB-D cameras", "Four RGB-D cameras").replace(
-            "  work area. Its pose is given in the robot base frame.\n",
-            "  work area. Its pose is given in the robot base frame.\n"
-            "- `right`: the same on the robot's right side. Its pose is given in the robot base frame.\n", 1)
     return text

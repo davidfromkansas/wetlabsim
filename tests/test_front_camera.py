@@ -6,6 +6,7 @@ import math
 
 import mujoco
 import numpy as np
+import pytest
 
 from playground import libero as LB
 from playground import site
@@ -39,7 +40,8 @@ def test_one_arm_robot_has_a_front_camera():
     rx, ry = st.robot_xy
     assert x < rx - 0.2 and y > ry + 0.4                 # behind the robot, off to its left
     assert z > st.mount_z + 0.6                          # above its shoulder
-    assert lx > 0.5 and lz < -0.3                        # looking ahead across the table, and down
+    assert lx > 0.4 and lz < -0.3                        # looking ahead across the table, and down (more
+    #                                                    steeply on the Franka, raised by David)
     cal = arm.calibration()
     assert cal["front"]["pose_frame"] == "base"
     assert sim._robot_info(st)["front_cam"] is True
@@ -98,7 +100,7 @@ def test_right_camera_mirrors_the_front_one():
     ry = st.robot_xy[1]
     assert abs(rx_ - fx) < 1e-6 and abs((ry_ - ry) + (fy - ry)) < 1e-6      # mirror image
     assert abs(fz - (st.mount_z + 1.213)) < 1e-3 and abs(rz - (st.mount_z + 1.258)) < 1e-3
-    assert lx > 0.5 and lz < -0.3
+    assert lx > 0.4 and lz < -0.3
     assert sim._robot_info(st)["side_cams"] == ["front", "right"]
     assert "`right`" in site.site_sheet([], st) and "Four RGB-D cameras" in site.site_sheet([], st)
     assert GET_PATHS.match("/camera/right.png")
@@ -111,3 +113,20 @@ def test_libero_room_keeps_its_own_two_cameras():
     sim = PlaygroundSim(stations=[])
     uid = sim.add_station("franka", (0, 0), 0.0, "libero", task=LB.tasks()[0].id)
     assert not {"front", "right"} & set(sim.arms[uid].P["cameras"])
+
+
+@pytest.mark.parametrize("robot,kind", [("franka", "table"), ("franka", "bare"), ("ur10e", "table"),
+                                        ("arx_l5", "table"), ("lite3", "bare")])
+def test_site_sheet_lists_exactly_the_robots_cameras(robot, kind):
+    """The AI's site sheet names (and counts) exactly the cameras its robot has: no camera it can't
+    use, none it isn't told about ("side" is the audience's)."""
+    import re
+    sim = PlaygroundSim(stations=[W.Station("st1", robot, (0.0, 0.0), 0.0, "R", kind)])
+    st = sim.stations[0]
+    cams = {k for k in sim.arms["st1"].P["cameras"] if k != "side"}
+    text = site.site_sheet([], st)
+    sec = text[text.index("## Cameras"):]
+    sec = sec[:sec.index("\n## ", 5)]
+    assert set(re.findall(r"^- `(\w+)`:", sec, flags=re.M)) == cams
+    n = ["One", "Two", "Three", "Four", "Five"].index(re.search(r"\b(One|Two|Three|Four|Five) (?:RGB-D )?cameras?", sec).group(1)) + 1
+    assert n == len(cams)

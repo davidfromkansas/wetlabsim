@@ -2958,7 +2958,8 @@ function stationCams() {
   return r === 'lite3' ? ['front'] : r === 'm20' ? ['front', 'rear']      // the robot dogs
     : r === 'aloha' ? ['overhead', 'low', 'left_wrist', 'right_wrist']
     : r === 'fr3_duo' || r === 'g1' || r === 'rby1' ? ['head', 'left_wrist', 'right_wrist']
-    : ['overhead', 'wrist', ...(curStation().side_cams || (curStation().front_cam ? ['front'] : []))];
+    : r ? ['overhead', 'wrist', ...(curStation().side_cams || (curStation().front_cam ? ['front'] : []))]
+    : ['overhead', 'wrist'];     // no scene yet (the page starting up) or Wet Lab mode
 }
 function openCams() {
   if (document.hidden) return;    // opened when the tab comes back (pauseStreams)
