@@ -49,9 +49,6 @@ body.sgOpen .emptyfloor,body.sgPanel .emptyfloor{display:none!important}
 #sgCard .pc small{display:block;font-weight:500;color:#6B7280}
 #sgCard .pc button{width:26px;height:26px;border:0;border-radius:7px;background:none;color:#6B7280;cursor:pointer;display:flex;align-items:center;justify-content:center}
 #sgCard .pc button:hover{background:#E5E7EB;color:#111827}
-#sgCard .pcx{display:flex;align-items:center;gap:8px;margin:6px 16px 0 48px;font:500 12px Inter,sans-serif;color:#374151;cursor:pointer}
-#sgCard .pcx input{width:14px;height:14px;margin:0;accent-color:#2563EB;cursor:pointer}
-#sgCard .pcx small{color:#9CA3AF;font-weight:500;margin-left:4px}
 #sgCard .sgTl{display:flex;align-items:center;gap:6px;padding:6px 12px 12px 12px;position:relative}
 #sgCard .sgTl .sp{flex:1}
 #sgCard .ib{width:34px;height:34px;border-radius:9px;border:0;background:none;color:#4B5563;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 120ms ease-out}
@@ -167,6 +164,7 @@ body.sgPanel #sgBar{display:none}   /* the panel already shows the build and its
 #sgDone.up{bottom:132px}
 #sgDone .t{overflow:hidden;text-overflow:ellipsis}
 #sgDone small{font-weight:500;color:#9CA3AF;margin-left:2px}
+#sgDone small.warn{color:#FBBF24}
 #sgDone button{height:30px;padding:0 10px;border-radius:9px;border:0;background:rgba(255,255,255,.12);color:#fff;font:600 12.5px Inter,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px;flex:none}
 #sgDone button:hover{background:rgba(255,255,255,.2)}
 #sgDone .x{width:30px;padding:0;justify-content:center;background:none}
@@ -335,12 +333,9 @@ ${can || !G.loaded ? '' : `<div class="empty"><span><b>Connect an AI model to bu
 function photoChip() {
   const pc = document.getElementById('sgPc');
   if (!pc) return;
-  pc.innerHTML = G.photo ? `<div class="pc"><img src="${G.photo.url}" alt="Your photo"><span>${e(G.photo.name)}<small>${G.exact ? 'The AI makes everything it sees. You add robots after.' : 'Built from our library, the AI makes what’s missing. You add robots after.'}</small></span><button id="sgPhX" aria-label="Remove the photo">${XS}</button></div>
-<label class="pcx"><input type="checkbox" id="sgExact"${G.exact ? ' checked' : ''}><span>Make everything with AI <small>slower, closer to the photo’s exact shapes</small></span></label>` : '';
+  pc.innerHTML = G.photo ? `<div class="pc"><img src="${G.photo.url}" alt="Your photo"><span>${e(G.photo.name)}<small>The AI makes everything it sees. You add robots after.</small></span><button id="sgPhX" aria-label="Remove the photo">${XS}</button></div>` : '';
   const x = document.getElementById('sgPhX');
   if (x) x.onclick = () => { G.photo = null; draw(); };
-  const ex = document.getElementById('sgExact');
-  if (ex) ex.onchange = () => { G.exact = ex.checked; photoChip(); };
 }
 function lists() {
   const box = document.getElementById('sgLists'), foot = document.getElementById('sgFoot'), go = document.getElementById('sgGo');
@@ -434,7 +429,7 @@ async function go() {
   if (!G.photo && G.sel >= 0 && rec[G.sel]) G.prompt = rec[G.sel];
   const from = card.getBoundingClientRect();
   if (G.photo) {
-    G.last = {kind: 'photo', body: {photo: G.photo.data, note: G.prompt.trim(), model: G.model, exact: !!G.exact}};
+    G.last = {kind: 'photo', body: {photo: G.photo.data, note: G.prompt.trim(), model: G.model}};
     G.photoUrl = G.photo.url;
   } else {
     if (!G.prompt.trim()) return;
@@ -724,11 +719,11 @@ function ready(b) {
   const sk = b.skipped || [];
   const what = b.photo && b.cousin && (b.counts || {}).library ? `${b.counts.library} from the library, ${b.counts.made || 0} made by AI`
     : b.photo ? `${b.objects} object${b.objects === 1 ? '' : 's'}` : b.task ? 'Task filled in' : '';
-  done.innerHTML = `${ic('check', 16, '#4ADE80', 2.6)}<span class="t">${e(b.title || 'Your scene')} is ready${what ? ` <small>· ${e(what)}</small>` : ''}${sk.length ? ` <small>· left out ${e(sk.slice(0, 2).join(', '))}${sk.length > 2 ? '…' : ''}</small>` : ''}</span><button id="sgDUndo">${ic('undo', 13)}Undo</button><button class="x" id="sgDX" aria-label="Close">${XS}</button>`;
+  done.innerHTML = `${ic('check', 16, '#4ADE80', 2.6)}<span class="t"${b.warning ? ` title="${e(cap(b.warning))}"` : ''}>${e(b.title || 'Your scene')} is ready${what ? ` <small>· ${e(what)}</small>` : ''}${sk.length ? ` <small>· left out ${e(sk.slice(0, 2).join(', '))}${sk.length > 2 ? '…' : ''}</small>` : ''}${b.warning ? ` <small class="warn">· ${e(cap(b.warning))}</small>` : ''}</span><button id="sgDUndo">${ic('undo', 13)}Undo</button><button class="x" id="sgDX" aria-label="Close">${XS}</button>`;
   done.classList.add('open');
   document.getElementById('sgDUndo').onclick = () => undoBuild(b);
   document.getElementById('sgDX').onclick = hideDone;
-  clearTimeout(G.doneT); G.doneT = setTimeout(hideDone, 14000);
+  clearTimeout(G.doneT); G.doneT = setTimeout(hideDone, b.warning ? 40000 : 14000);
   if (b.photo) {                  // a photo's scene has no robot yet: point at Add robot
     const ar = document.getElementById('addRobot');
     if (ar && ar.offsetParent) {

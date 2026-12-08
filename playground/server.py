@@ -1736,7 +1736,7 @@ class PGHandler(Handler):
             return self._json({"ok": not err, "error": err or ""})
         if s.scene_mode != "free":
             return self._json({"ok": False, "error": "scenes are built in free play"})
-        if what == "photo":            # a scene from a photo (photoscene.py): a digital cousin (or all AI-made), no robot
+        if what == "photo":            # a scene from a photo (photoscene.py): every object AI-made, no robot
             model = str(b.get("model") or "")
             if model not in {m["id"] for m in SG.models(PUBLIC)}:
                 return self._json({"ok": False, "error": "Connect an Anthropic or OpenAI account in Settings to build a scene."})
@@ -1750,8 +1750,7 @@ class PGHandler(Handler):
                 return self._json({"ok": False, "error": str(e)[:1].upper() + str(e)[1:] + "."})
             rec = PS.keep_photo(os.urandom(4).hex(), photo, PGHandler.runs_dir)
             self.sess.photos = (getattr(self.sess, "photos", None) or []) + [rec]
-            build = PS.PhotoBuild(s, self.sess, photo, str(b.get("note") or "").strip()[:1000], model, PUBLIC, rec,
-                                  cousin=not b.get("exact"))
+            build = PS.PhotoBuild(s, self.sess, photo, str(b.get("note") or "").strip()[:1000], model, PUBLIC, rec)
             rec["build"] = build.id
             self.sess.scenegen = build
             build.start()

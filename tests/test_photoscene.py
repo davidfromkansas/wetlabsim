@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import math
+import re
 
 import mujoco
 import pytest
@@ -163,6 +164,7 @@ def test_photo_build_puts_a_settled_scene_down(tmp_path):
 
 def test_a_failing_object_goes_back_to_the_model(tmp_path, monkeypatch):
     from playground.sim import PlaygroundSim
+    monkeypatch.setattr(PS, "SPLIT", False)               # one answer for the whole scene
     s = PlaygroundSim(placed=[], stations=[])
     b = _build(tmp_path, s)
     bad = '<scene title="Desk" objects="1"><object name="Mug" kind="loose" x="0" y="0" z="0" yaw="0"><mujoco><worldbody><body><geom type="mesh"/></body></worldbody></mujoco></object></scene>'
@@ -180,6 +182,7 @@ def test_a_failing_object_goes_back_to_the_model(tmp_path, monkeypatch):
 
 def test_an_object_that_never_passes_is_left_out(tmp_path, monkeypatch):
     from playground.sim import PlaygroundSim
+    monkeypatch.setattr(PS, "SPLIT", False)               # one answer for the whole scene
     s = PlaygroundSim(placed=[], stations=[])
     b = _build(tmp_path, s)
     title, objs = PS.parse_scene(PS.FAKE_SCENE)
@@ -189,8 +192,9 @@ def test_an_object_that_never_passes_is_left_out(tmp_path, monkeypatch):
     assert b.phase == "done" and b.skipped == ["Mug"] and b.counts["placed"] == 2
 
 
-def test_an_inspection_problem_gets_one_fix_then_the_object_is_kept(tmp_path, monkeypatch):
+def test_an_inspection_problem_is_fixed_until_the_last_try_then_the_object_is_kept(tmp_path, monkeypatch):
     from playground.sim import PlaygroundSim
+    monkeypatch.setattr(PS, "SPLIT", False)               # one answer for the whole scene
     s = PlaygroundSim(placed=[], stations=[])
     b = _build(tmp_path, s)
     solid = ('<scene title="Lab" objects="1"><object name="Glass beaker" kind="loose" x="0" y="0" z="0" yaw="0">'
@@ -204,7 +208,8 @@ def test_an_inspection_problem_gets_one_fix_then_the_object_is_kept(tmp_path, mo
     monkeypatch.setattr(b, "_ask", ask)
     b._run()
     assert b.phase == "done" and b.counts["placed"] == 1 and not b.skipped
-    assert b.counts["retries"] == 1 and len(asked) == 2 and "hollow" in asked[1]
+    tries = PS.MAX_TRIES
+    assert b.counts["retries"] == tries - 1 and len(asked) == tries and "hollow" in asked[1]
     assert "Kept the glass beaker" in b.thinking
 
 
@@ -315,7 +320,8 @@ def test_split_mode_plans_then_builds_in_parallel(tmp_path, monkeypatch):
     b = _build(tmp_path, s)
     asked = []
     real = b._ask
-    monkeypatch.setattr(b, "_ask", lambda text, effort, on_text=None: (asked.append(text[:20]), real(text, effort, on_text))[1])
+    monkeypatch.setattr(b, "_ask", lambda text, effort, on_text=None, images=(), system=None:
+                        (asked.append(text[:20]), real(text, effort, on_text, images, system))[1])
     b._run()
     st = b.status()
     assert st["phase"] == "done" and st["counts"]["placed"] == 3 and not st["skipped"], st
@@ -325,11 +331,11 @@ def test_split_mode_plans_then_builds_in_parallel(tmp_path, monkeypatch):
 def test_split_items_mixes_big_and_small():
     items = [{"name": str(k), "w": str(k), "d": "1", "h": "1"} for k in range(1, 21)]
     groups = PS.split_items(items)
-    assert len(groups) == 3 and sum(len(g) for g in groups) == 20
-    assert {g[0]["name"] for g in groups} == {"20", "19", "18"}
+    assert len(groups) == 7 and sum(len(g) for g in groups) == 20        # PER_BUILDER 3 each
+    assert {g[0]["name"] for g in groups} == {"20", "19", "18", "17", "16", "15", "14"}
 
 
-# ------------------------------------------------------------------ digital cousin (the default)
+# ------------------------------------------------------------------ digital cousin (kept, off by default)
 def _counter_row():
     """A stand-in library object (the library's files aren't on every test machine): the fake
     scene's counter, registered as an AI-made item, listed as the library's one piece of furniture."""
@@ -341,11 +347,11 @@ def _counter_row():
             "soft": False, "cat": ["Kitchen", "Counters"]}
 
 
-def test_cousin_is_the_default():
+def test_ai_makes_everything_by_default():
     from playground.sim import PlaygroundSim
     rec = {"id": "c0ffee00"}
     b = PS.PhotoBuild(PlaygroundSim(placed=[], stations=[]), _Sess(), _photo(), "", "claude-fable-5-2", False, rec)
-    assert b.cousin and b.status()["cousin"]
+    assert not b.cousin and not b.status()["cousin"]
 
 
 def test_cousin_uses_the_library_and_makes_only_what_it_lacks(tmp_path, monkeypatch):
@@ -406,3 +412,210 @@ def test_cousin_prompt_lists_the_library():
     t = PS.library_text(rows)
     assert t == "- mug: Mug | Kitchen > Cups | 10x8x10 cm | object"
     assert "{" not in PS.COUSIN_SYSTEM.format(library=t, max_made=15).split("Answer with JSON")[0]
+
+
+def test_the_camera_estimate_is_read_from_the_scene_tag():
+    cam = PS.parse_camera('<scene title="Lab" objects="3" camera_height="1.4" camera_pitch="-20" camera_fov="95">')
+    assert cam == {"height": 1.4, "pitch": -20.0, "fov": 95.0}
+    assert PS.parse_camera('<scene title="Lab" camera_height="40" camera_fov="x">') == PS.CAMERA
+
+
+def test_the_scene_is_compared_with_the_photo_from_its_camera(tmp_path, monkeypatch):
+    """Level 3: the model sees the scene from the photo's camera and moves furniture, fixes the
+    camera and adds what is missing; a worse round is undone."""
+    from playground import lookcheck as LC
+    from playground.sim import PlaygroundSim
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    answers = iter([
+        'SCORE: 5/10\nThe counter is too far left; the stool is missing.\n```json\n{"edits": ['
+        '{"do": "move", "id": "o1", "x": 0.3, "y": 1.6}, {"do": "camera", "height": 1.5, "pitch": -15, "fov": 80}]}\n```\n'
+        f'<scene title="additions" objects="1"><object name="Stool" kind="loose" x="-0.9" y="1.2" z="0" yaw="0">{MUG}</object></scene>',
+        "SCORE: 9/10\nClose to the photo."])
+    seen = []
+    real_ask = b._ask
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if not images:
+            return real_ask(text, effort, on_text=on_text, images=images, system=system)
+        seen.append([i for i in images if i["type"] == "image"])
+        return next(answers)
+    monkeypatch.setattr(b, "_ask", ask)
+    monkeypatch.setattr(LC, "look_object", lambda b, o, ok: ok)
+    b._run()
+    assert b.phase == "done", b.error
+    assert len(seen) == 2 and len(seen[0]) == 3            # photo-camera view, opened, from above
+    assert b.camera == {"height": 1.5, "pitch": -15.0, "fov": 80.0}
+    counter = next(p for p in s.placed if catalog.item(p.item)["label"] == "Counter")
+    assert abs(counter.pos[0] - b.offset[0] - 0.3) < 1e-6 and abs(counter.pos[1] - b.offset[1] - 1.6) < 1e-6
+    assert any(catalog.item(p.item)["label"] == "Stool" for p in s.placed)
+    assert b.photo_scores == [5, 9]
+
+
+def test_a_builder_that_leaves_an_object_out_is_asked_again(tmp_path, monkeypatch):
+    """Split mode: an object missing from a builder's answer (cut off) is asked for on its own;
+    builders get close-ups of their objects cut from the photo."""
+    from playground.sim import PlaygroundSim
+    monkeypatch.setattr(PS, "PER_BUILDER", 3)
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    _, objs = PS.parse_scene(PS.FAKE_SCENE)
+    plan = '<plan title="Small kitchen" camera_height="1.3">' + "".join(
+        f'<item name="{o["name"]}" kind="{o["kind"]}" x="0" y="1" z="0" yaw="0" w="0.5" d="0.5" h="0.5" box="0.1 0.1 0.6 0.9"/>'
+        for o in objs) + "</plan>"
+    asked, crops = [], []
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if text.startswith("Plan a sim-ready"):
+            return plan
+        if text.startswith("Here is the plan"):
+            want = re.search(r"ONLY these \d+ objects from the plan: (.*)\.\n", text).group(1).split("; ")
+            asked.append(want)
+            crops.append(sum(i["type"] == "image" for i in images))
+            keep = want if len(want) == 1 else want[:-1]      # the first answer is cut off before its last object
+            return '<scene title="t">' + "".join(o["block"] for o in objs if o["name"] in keep) + "</scene>"
+        return "SCORE: 9/10"
+    monkeypatch.setattr(b, "_ask", ask)
+    b._run()
+    assert b.phase == "done" and b.counts["placed"] == 3 and not b.skipped, b.error
+    assert len(asked) == 2 and len(asked[1]) == 1 and crops == [3, 1]
+    assert b.camera["height"] == 1.3
+
+
+def test_furniture_just_off_a_wall_goes_flush_against_it():
+    wall = {"name": "Wall (back)", "x": 0.0, "y": 3.0, "yaw": 0.0, "size": [6.0, 0.12, 2.6], "fixed": True}
+    cab = {"name": "Base cabinet", "x": 1.0, "y": 2.5, "yaw": math.radians(8), "size": [0.8, 0.6, 0.9], "fixed": True}
+    far = {"name": "Island", "x": 0.0, "y": 1.2, "yaw": 0.0, "size": [2.0, 1.0, 0.9], "fixed": True}
+    win = {"name": "Window", "x": 0.0, "y": 2.9, "yaw": 0.0, "size": [2.0, 0.1, 1.4], "fixed": True}
+    mug = {"name": "Mug", "x": 1.0, "y": 2.6, "yaw": 0.0, "size": [0.1, 0.1, 0.1], "fixed": False}
+    assert PS.snap_to_walls([wall, cab, far, win, mug]) == 1
+    assert abs(cab["y"] - (3.0 - 0.06 - 0.3 - 0.004)) < 1e-6 and abs(cab["yaw"]) < 1e-9 and cab["x"] == 1.0
+    assert far["y"] == 1.2 and win["y"] == 2.9 and mug["y"] == 2.6
+    cup = {"name": "Cup", "x": 1.0, "y": 2.4, "z": 0.9, "yaw": 0.0, "size": [0.1, 0.1, 0.1], "fixed": False}
+    cab2 = {"name": "Counter", "x": -1.5, "y": 2.4, "z": 0.0, "yaw": 0.0, "size": [1.0, 0.6, 0.9], "fixed": True}
+    cup["x"] = -1.5
+    PS.snap_to_walls([wall, cab2, cup])
+    assert abs(cup["y"] - 2.4 - (cab2["y"] - 2.4)) < 1e-9 and cab2["y"] > 2.6   # the cup went with the counter
+
+
+def test_a_model_that_stops_answering_part_way_leaves_a_warning(tmp_path, monkeypatch):
+    """A key that runs out of credit mid-build: what was made goes in, and the build says why the
+    rest is missing (not a silent half scene)."""
+    from playground.sim import PlaygroundSim
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    _, objs = PS.parse_scene(PS.FAKE_SCENE)
+    plan = '<plan title="Small kitchen">' + "".join(
+        f'<item name="{o["name"]}" kind="{o["kind"]}" x="0" y="1" z="0" yaw="0" w="0.5" d="0.5" h="0.5"/>' for o in objs) + "</plan>"
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if text.startswith("Plan a sim-ready"):
+            return plan
+        if text.startswith("Here is the plan") and "Mug" in text.split("ONLY these")[1].split("\n")[0]:
+            raise PS.ModelError("the model's company said no (400: Your credit balance is too low)")
+        if text.startswith("Here is the plan"):
+            return '<scene title="t">' + "".join(o["block"] for o in objs if o["name"] != "Mug") + "</scene>"
+        return "SCORE: 9/10"
+    monkeypatch.setattr(b, "_ask", ask)
+    monkeypatch.setattr(PS, "PER_BUILDER", 1)
+    b._run()
+    st = b.status()
+    assert st["phase"] == "done" and st["counts"]["placed"] == 2 and st["skipped"] == ["Mug"]
+    assert st["warning"].startswith("1 of 3 objects couldn't be made: the model's company said no") and "credit" in st["warning"]
+
+
+def test_a_chatgpt_login_due_for_refresh_is_refreshed_by_one_call_at_a_time(monkeypatch):
+    """ChatGPT refresh tokens work once: calls on a login about to be refreshed go one by one,
+    each with the login as stored when its turn comes (the first call keeps the refreshed one)."""
+    import threading
+    import time as _t
+    from datetime import datetime, timedelta, timezone
+    old = json.dumps({"tokens": {"refresh_token": "r1"}, "last_refresh": (datetime.now(timezone.utc) - timedelta(days=9)).isoformat()})
+    new = json.dumps({"tokens": {"refresh_token": "r2"}, "last_refresh": datetime.now(timezone.utc).isoformat()})
+    assert PS.refresh_due(old) and not PS.refresh_due(new) and PS.refresh_due("not json")
+    store = {"login": old}
+    monkeypatch.setattr(PS.SG, "_cred", lambda provider, public: ("chatgpt", store["login"]))
+    used, at_once, busy = [], [], [0]
+
+    def codex(model, system, content, login, effort, on_think, on_text, stopped):
+        busy[0] += 1
+        at_once.append(busy[0])
+        used.append(json.loads(login)["tokens"]["refresh_token"])
+        _t.sleep(0.05)
+        store["login"] = new                     # Codex refreshed it and the new file was kept
+        busy[0] -= 1
+        return "ok"
+    monkeypatch.setattr(PS, "_codex_stream", codex)
+    ts = [threading.Thread(target=PS.ask_stream, args=("gpt-6.2-astra", [{"type": "text", "text": "x"}], False, "low",
+                                                        lambda t: None, lambda t: None, lambda: False)) for _ in range(4)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert used[0] == "r1" and used.count("r1") == 1 and max(at_once) <= 2
+
+
+def test_parts_on_names_what_is_built_separately():
+    from playground import sceneplan as SP
+    items = [dict(name="Island", x="0", y="3", z="0", yaw="30", w="2.4", d="1.0", h="0.9"),
+             dict(name="Island tap", x="0.3", y="3.1", z="0.9", yaw="0", w="0.2", d="0.2", h="0.3"),
+             dict(name="Wall (back)", x="0", y="3", z="0", yaw="0", w="8", d="0.1", h="3"),
+             dict(name="Stool", x="2.5", y="3", z="0", yaw="0", w="0.4", d="0.4", h="0.7")]
+    assert SP.parts_on(items, "Island") == ["Island tap"]
+    assert SP.parts_on(items, "Stool") == []
+    text = PS._separate(items, items[:1])
+    assert "Island tap" in text and "Stool" not in text
+
+
+def test_matching_things_are_made_once_and_copied(tmp_path, monkeypatch):
+    """A plan item with same_as is not built: the tested model of the one it copies is placed again."""
+    from playground.sim import PlaygroundSim
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    _, objs = PS.parse_scene(PS.FAKE_SCENE)
+    plan = ('<plan title="Small kitchen">' + "".join(
+        f'<item name="{o["name"]}" kind="{o["kind"]}" x="{o["x"]}" y="{o["y"]}" z="{o["z"]}" yaw="0" '
+        f'w="0.5" d="0.5" h="0.5" box="0.1 0.1 0.6 0.9"/>' for o in objs)
+        + '<item name="Mug 2" same_as="Mug" x="-0.15" y="1.4" z="0.9" yaw="90"/>'
+        + '<item name="Mug 3" same_as="Mug" x="-0.3" y="1.65" z="0.9" yaw="0"/></plan>')
+    asked = []
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if text.startswith("Plan a sim-ready"):
+            return plan
+        if text.startswith("Here is the plan"):
+            want = re.search(r"ONLY these \d+ objects from the plan: (.*)\.\n", text).group(1).split("; ")
+            asked.extend(want)
+            return '<scene title="t">' + "".join(o["block"] for o in objs if o["name"] in want) + "</scene>"
+        return "SCORE: 9/10"
+    monkeypatch.setattr(b, "_ask", ask)
+    b._run()
+    assert b.phase == "done" and not b.skipped, b.error
+    assert sorted(asked) == ["Counter", "Microwave", "Mug"]            # copies aren't built
+    assert b.counts["placed"] == 5 and b.counts["made"] == 3
+    _, items, _ = PS.parse_plan(plan)
+    assert items[-1]["w"] == "0.5" and [i["name"] for i in PS.SP.originals(items)] == ["Counter", "Microwave", "Mug"]
+
+
+def test_an_object_rebuilt_in_the_same_spot_replaces_the_old_one(tmp_path, monkeypatch):
+    """The compare round writes a microwave again where one stands but forgets to remove the old
+    one: the new one replaces it, so there aren't two microwaves inside each other."""
+    from playground import lookcheck as LC
+    from playground.sim import PlaygroundSim
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    micro = next(o for o in PS.parse_scene(PS.FAKE_SCENE)[1] if o["name"] == "Microwave")["block"]
+    answers = iter([f'SCORE: 6/10\nThe microwave door reads as solid.\n<scene title="additions" objects="1">{micro}</scene>',
+                    "SCORE: 9/10\nClose."])
+    real_ask = b._ask
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if not images:
+            return real_ask(text, effort, on_text=on_text, images=images, system=system)
+        return next(answers)
+    monkeypatch.setattr(b, "_ask", ask)
+    monkeypatch.setattr(LC, "look_object", lambda b, o, ok: ok)
+    b._run()
+    assert b.phase == "done", b.error
+    assert sum(catalog.item(p.item)["label"] == "Microwave" for p in s.placed) == 1
+    assert sum(catalog.item(p.item)["label"] == "Counter" for p in s.placed) == 1
