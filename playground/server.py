@@ -164,6 +164,17 @@ MODELS = [
     {"id": "adaptive", "label": "Adaptive", "via": "Devin", "agent": "devin", "model": "adaptive",
      "provider": "cognition",
      "needs": "Devin Pro"},
+    # Devin Fusion: a frontier "lead" model plans and checks the work, a cheaper "sidekick" does
+    # it (docs.devin.ai/cli/fusion). Ids as Devin's own ACP session/new lists them; paid plans only.
+    {"id": "fusion-opus-5-5", "label": "Fusion: Opus 5.5 + SWE-2", "via": "Devin", "agent": "devin",
+     "model": "fusion-claude-opus-5-5-medium-sidekick-swe-2-medium", "provider": "cognition",
+     "needs": "Devin Pro"},
+    {"id": "fusion-fable-5-2", "label": "Fusion: Fable 5.2 + SWE-2.1", "via": "Devin", "agent": "devin",
+     "model": "fusion-claude-fable-5-2-medium-sidekick-swe-2-1-medium", "provider": "cognition",
+     "needs": "Devin Pro"},
+    {"id": "fusion-gpt-6-2-sol", "label": "Fusion: GPT-6.2 Sol + SWE-2 High", "via": "Devin", "agent": "devin",
+     "model": "fusion-gpt-6-2-sol-high-sidekick-swe-2-high", "provider": "cognition",
+     "needs": "Devin Pro"},
     # TypeSafe's decision model: no code, one move per answer (wetlabsim/jev_agent.py). Pinned to a
     # version so runs stay comparable when "jev-latest" moves on.
     {"id": "jev-1.14", "label": "Jev 1.14", "via": "TypeSafe", "agent": "jev", "model": "jev-1.14.0",
