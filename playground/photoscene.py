@@ -644,11 +644,33 @@ def ask_stream(model_id, content, public, effort, on_think, on_text, stopped, sy
     if not key:
         label = SG.ACCT.PROVIDERS[m["provider"]]["label"]
         raise ModelError(f"connect your {label} API key in Settings to use {m['label']}")
-    if kind == "chatgpt":
-        call = _codex_stream
-    else:
-        call = stream_for(m["provider"])
-    return call(m["id"], system or SYSTEM, content, key, effort, on_think, on_text, stopped)
+    if kind != "chatgpt":
+        return stream_for(m["provider"])(m["id"], system or SYSTEM, content, key, effort, on_think, on_text, stopped)
+    if not refresh_due(key):
+        return _codex_stream(m["id"], system or SYSTEM, content, key, effort, on_think, on_text, stopped)
+    # ChatGPT's refresh tokens work once: when Codex is about to refresh the login, one call does it
+    # on its own and keeps the new login; the calls waiting here then go with that one. (Several
+    # calls refreshing the same login at once leave it broken: "refresh token was already used".)
+    with _REFRESH_LOCK:
+        kind, key = SG._cred(m["provider"], public)
+        return _codex_stream(m["id"], system or SYSTEM, content, key, effort, on_think, on_text, stopped)
+
+
+REFRESH_DAYS = 7              # Codex refreshes a ChatGPT login older than 8 days; a day's margin
+_REFRESH_LOCK = threading.Lock()
+
+
+def refresh_due(login: str) -> bool:
+    """Whether Codex will refresh this ChatGPT login (its file's last_refresh) on its next call."""
+    from datetime import datetime, timezone
+    try:
+        t = json.loads(login).get("last_refresh") or ""
+        when = datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+    except (ValueError, TypeError, AttributeError):
+        return True
+    return (datetime.now(timezone.utc) - when).total_seconds() > REFRESH_DAYS * 86400
 
 
 # ------------------------------------------------------------------ reading the answer

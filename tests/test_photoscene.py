@@ -521,3 +521,34 @@ def test_a_model_that_stops_answering_part_way_leaves_a_warning(tmp_path, monkey
     st = b.status()
     assert st["phase"] == "done" and st["counts"]["placed"] == 2 and st["skipped"] == ["Mug"]
     assert st["warning"].startswith("1 of 3 objects couldn't be made: the model's company said no") and "credit" in st["warning"]
+
+
+def test_a_chatgpt_login_due_for_refresh_is_refreshed_by_one_call_at_a_time(monkeypatch):
+    """ChatGPT refresh tokens work once: calls on a login about to be refreshed go one by one,
+    each with the login as stored when its turn comes (the first call keeps the refreshed one)."""
+    import threading
+    import time as _t
+    from datetime import datetime, timedelta, timezone
+    old = json.dumps({"tokens": {"refresh_token": "r1"}, "last_refresh": (datetime.now(timezone.utc) - timedelta(days=9)).isoformat()})
+    new = json.dumps({"tokens": {"refresh_token": "r2"}, "last_refresh": datetime.now(timezone.utc).isoformat()})
+    assert PS.refresh_due(old) and not PS.refresh_due(new) and PS.refresh_due("not json")
+    store = {"login": old}
+    monkeypatch.setattr(PS.SG, "_cred", lambda provider, public: ("chatgpt", store["login"]))
+    used, at_once, busy = [], [], [0]
+
+    def codex(model, system, content, login, effort, on_think, on_text, stopped):
+        busy[0] += 1
+        at_once.append(busy[0])
+        used.append(json.loads(login)["tokens"]["refresh_token"])
+        _t.sleep(0.05)
+        store["login"] = new                     # Codex refreshed it and the new file was kept
+        busy[0] -= 1
+        return "ok"
+    monkeypatch.setattr(PS, "_codex_stream", codex)
+    ts = [threading.Thread(target=PS.ask_stream, args=("gpt-6.2-astra", [{"type": "text", "text": "x"}], False, "low",
+                                                        lambda t: None, lambda t: None, lambda: False)) for _ in range(4)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert used[0] == "r1" and used.count("r1") == 1 and max(at_once) <= 2
