@@ -196,6 +196,27 @@ def judge(photo: bytes, pics: list[tuple[str, bytes]], objects: list[dict], chec
         return {}, ans
 
 
+def use_codex_login(path: str):
+    """The OpenAI connection for this run: the Codex login at `path`, read at each call and kept
+    there when Codex refreshes it (a copy would split one refresh token between two places)."""
+    from playground import scenegen as SG
+    real = SG._cred
+
+    def cred(provider, public):
+        if provider == "openai":
+            return "chatgpt", pathlib.Path(path).read_text()
+        return real(provider, public)
+    SG._cred = cred
+
+    def keep(provider, login):
+        if provider == "openai":
+            tmp = pathlib.Path(path).with_suffix(".tmp")
+            tmp.write_text(login)
+            os.chmod(tmp, 0o600)
+            tmp.replace(path)
+    SG.ACCT.update_login = keep
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--photo", help="a reference photo (photo-to-scene)")
@@ -206,7 +227,11 @@ def main():
     ap.add_argument("--judge-model", default="claude-opus-5-5")
     ap.add_argument("--out", default=os.path.expanduser("~/wetlabsim-runs/photo-dec7"))
     ap.add_argument("--no-judge", action="store_true")
+    ap.add_argument("--codex-login", help="use this Codex login file (e.g. ~/.codex/auth.json) as the ChatGPT "
+                    "sign-in, live: a refreshed login is written back to it, so the two never split")
     a = ap.parse_args()
+    if a.codex_login:
+        use_codex_login(os.path.expanduser(a.codex_login))
     if a.prompt:
         return prompt_eval(a)
 
