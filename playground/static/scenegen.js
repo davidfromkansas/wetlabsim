@@ -164,6 +164,7 @@ body.sgPanel #sgBar{display:none}   /* the panel already shows the build and its
 #sgDone.up{bottom:132px}
 #sgDone .t{overflow:hidden;text-overflow:ellipsis}
 #sgDone small{font-weight:500;color:#9CA3AF;margin-left:2px}
+#sgDone small.warn{color:#FBBF24}
 #sgDone button{height:30px;padding:0 10px;border-radius:9px;border:0;background:rgba(255,255,255,.12);color:#fff;font:600 12.5px Inter,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px;flex:none}
 #sgDone button:hover{background:rgba(255,255,255,.2)}
 #sgDone .x{width:30px;padding:0;justify-content:center;background:none}
@@ -188,7 +189,7 @@ const CHEV = '<svg aria-hidden="true" width="10" height="10" viewBox="0 0 12 12"
 const SEND = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 const CLOCK = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 const PIC = {franka: '/pg/static/robot_franka.png', ur5e: '/pg/static/robot_ur5e.png', aloha: '/pg/static/robot_aloha.png', fr3_duo: '/pg/static/robot_fr3_duo.png', g1: '/pg/static/robot_g1.png', piper: '/pg/static/robot_piper.png', n220: '/pg/static/robot_n220.png', crx30ia: '/pg/static/robot_crx30ia.png', rby1: '/pg/static/robot_rby1.png'};
-const LOGO = {anthropic: '/static/anthropic.svg', openai: '/static/openai.svg', google: '/static/google.svg'};
+const LOGO = {anthropic: '/static/anthropic.svg', openai: '/static/openai.svg', google: '/static/google.png'};
 const CO = {anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google'};
 
 stage.insertAdjacentHTML('beforeend', `<button id="sgBar" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="/" title="Describe a scene (/)">${BAR_REST()}</button>
@@ -718,11 +719,11 @@ function ready(b) {
   const sk = b.skipped || [];
   const what = b.photo && b.cousin && (b.counts || {}).library ? `${b.counts.library} from the library, ${b.counts.made || 0} made by AI`
     : b.photo ? `${b.objects} object${b.objects === 1 ? '' : 's'}` : b.task ? 'Task filled in' : '';
-  done.innerHTML = `${ic('check', 16, '#4ADE80', 2.6)}<span class="t">${e(b.title || 'Your scene')} is ready${what ? ` <small>· ${e(what)}</small>` : ''}${sk.length ? ` <small>· left out ${e(sk.slice(0, 2).join(', '))}${sk.length > 2 ? '…' : ''}</small>` : ''}</span><button id="sgDUndo">${ic('undo', 13)}Undo</button><button class="x" id="sgDX" aria-label="Close">${XS}</button>`;
+  done.innerHTML = `${ic('check', 16, '#4ADE80', 2.6)}<span class="t"${b.warning ? ` title="${e(cap(b.warning))}"` : ''}>${e(b.title || 'Your scene')} is ready${what ? ` <small>· ${e(what)}</small>` : ''}${sk.length ? ` <small>· left out ${e(sk.slice(0, 2).join(', '))}${sk.length > 2 ? '…' : ''}</small>` : ''}${b.warning ? ` <small class="warn">· ${e(cap(b.warning))}</small>` : ''}</span><button id="sgDUndo">${ic('undo', 13)}Undo</button><button class="x" id="sgDX" aria-label="Close">${XS}</button>`;
   done.classList.add('open');
   document.getElementById('sgDUndo').onclick = () => undoBuild(b);
   document.getElementById('sgDX').onclick = hideDone;
-  clearTimeout(G.doneT); G.doneT = setTimeout(hideDone, 14000);
+  clearTimeout(G.doneT); G.doneT = setTimeout(hideDone, b.warning ? 40000 : 14000);
   if (b.photo) {                  // a photo's scene has no robot yet: point at Add robot
     const ar = document.getElementById('addRobot');
     if (ar && ar.offsetParent) {

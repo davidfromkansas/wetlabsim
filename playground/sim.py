@@ -35,6 +35,7 @@ SOFT_MAX = 3       # soft objects a lab may hold: each is many bodies and contac
 # a UR5e's 0.15 m) stands there. Objects nearer than that would sit inside it.
 BASE_RADIUS = 0.11
 LIFT_MAX = 1.0    # how high (m) an object can be lifted off what it stands on, with Move
+OVERLAP_OK = 0.01  # how far (m) a moved thing may sink into another (resting contact, rounded shapes)
 FOVY = 45.0        # the free camera's vertical field of view (MuJoCo's default)
 
 
@@ -744,7 +745,7 @@ class PlaygroundSim(Sim):
         p.pos, p.quat = tuple(float(v) for v in pos), tuple(float(v) for v in quat)
         return True
 
-    def add(self, item: str, pos, yaw: float = 0.0) -> str:
+    def _add(self, item: str, pos, yaw: float = 0.0) -> str:
         if catalog.item(item)["soft"] and W.soft_count(self.placed) >= SOFT_MAX:
             raise RobotError(f"a lab holds at most {SOFT_MAX} soft objects (each takes a lot of the "
                              "physics' time); remove one first")
@@ -754,7 +755,7 @@ class PlaygroundSim(Sim):
             self.rebuild()
         return uid
 
-    def move(self, uid: str, pos, yaw: float | None = None):
+    def _move(self, uid: str, pos, yaw: float | None = None):
         with self.lock:
             p = self.find(uid)
             if p is None:
@@ -789,7 +790,7 @@ class PlaygroundSim(Sim):
         lift = 0.0 if self.can_lift(uid) else float(p.pos[2]) - spot["pos"][2]
         return [round(float(mid[0]), 4), round(float(mid[1]), 4), round(lift if lift > 0.002 else 0.0, 4)]
 
-    def translate(self, uid: str, x: float | None = None, y: float | None = None, lift: float | None = None):
+    def _translate(self, uid: str, x: float | None = None, y: float | None = None, lift: float | None = None):
         """Move an object along the world's X, Y or Z: its middle to (x, y), its bottom lift (m)
         above whatever is under it there. It keeps how it's turned, can't go into the table, the
         floor or another object (it lands on top of what's under it), and stays where it's put
@@ -836,7 +837,7 @@ class PlaygroundSim(Sim):
             return "soft objects lie flat"
         return ""
 
-    def orient(self, uid: str, euler=None, axis: str | None = None, degrees: float = 0.0):
+    def _orient(self, uid: str, euler=None, axis: str | None = None, degrees: float = 0.0):
         """Rotate an object: to the angles euler (degrees about the world's X, Y, Z), or by
         degrees about one world axis. It turns about its middle, then comes to rest on whatever
         is under it (so it can't end up inside the table)."""
@@ -998,8 +999,8 @@ class PlaygroundSim(Sim):
         return [p for p in self.placed if not catalog.item(p.item)["fixed"]
                 and st.holds(p.pos[0], p.pos[1]) and p.pos[2] > top - 0.05]
 
-    def add_station(self, robot: str, pos, yaw: float = 0.0, kind: str = "table", starter: bool = True,
-                    task: str = "", free: bool = False, open_cell: bool = False, ground: float = 0.0) -> str:
+    def _add_station(self, robot: str, pos, yaw: float = 0.0, kind: str = "table", starter: bool = True,
+                     task: str = "", free: bool = False, open_cell: bool = False, ground: float = 0.0) -> str:
         """A new station; starter=False leaves off what its kind starts with on the table (a
         described scene puts down its own objects). A LIBERO station takes its task (a
         playground.libero task id) and LIBERO's Franka. free: a benchmark's scene as a free
@@ -1048,7 +1049,7 @@ class PlaygroundSim(Sim):
             self.active_station = uid
         return uid
 
-    def move_station(self, uid: str, pos, yaw: float | None = None):
+    def _move_station(self, uid: str, pos, yaw: float | None = None):
         with self.lock:
             st = self.station(uid)
             if st is None:
@@ -1274,8 +1275,8 @@ class PlaygroundSim(Sim):
             self.arms.pop(uid, None)
             self.rebuild()
 
-    def place_robot(self, uid: str, x: float | None = None, y: float | None = None, z: float | None = None,
-                    heading: float | None = None):
+    def _place_robot(self, uid: str, x: float | None = None, y: float | None = None, z: float | None = None,
+                     heading: float | None = None):
         """Move a station's robot on its own, apart from its table: its base to world (x, y), its
         mount z (m) above the floor, turned to heading (rad, world). It stands fully on its table
         or fully off it (snapped to the nearer); a table arm off its table, or raised above it,
@@ -1355,6 +1356,122 @@ class PlaygroundSim(Sim):
         if (st.pos, st.yaw, st.ground, st.robot_z) == old:
             return
         self.rebuild()
+
+    # ------------------------------------------------ nothing moved into anything else
+    # The user's moves and drops may not put one thing inside another (a robot's arm through a
+    # table, an object into a shelf's side), whether physics plays or not. Checked on the
+    # compiled scene with MuJoCo's own geometry distance (mj_geomDistance) between the moved
+    # thing's collision shapes and everyone else's.
+
+    def _things(self) -> dict:
+        """Every collision geom (not the floor) and what it belongs to: {geom: ("robot" | "table" |
+        "object", uid)}."""
+        m = self.m
+        out, seen = {}, {}
+        for g in range(m.ngeom):
+            b = int(m.geom_bodyid[g])
+            if b == 0 or not (m.geom_contype[g] or m.geom_conaffinity[g]) or m.geom_type[g] == mujoco.mjtGeom.mjGEOM_PLANE:
+                continue
+            if b not in seen:
+                seen[b] = self._owner(b)
+            if seen[b][0] != "floor":
+                out[g] = seen[b]
+        return out
+
+    def _sunk(self, mine: set) -> dict:
+        """How deep the things in mine (keys as _things gives them) go into anything else now:
+        {other thing: deepest overlap (m)}. Only pairs whose boxes meet are measured."""
+        m, d = self.m, self.d
+        owner = self._things()
+        gs = np.array(list(owner), int)
+        if not len(gs) or not mine:
+            return {}
+        R = d.geom_xmat[gs].reshape(-1, 3, 3)
+        box = m.geom_aabb[gs]
+        mid = d.geom_xpos[gs] + np.einsum("nij,nj->ni", R, box[:, :3])
+        half = np.einsum("nij,nj->ni", np.abs(R), box[:, 3:])
+        is_mine = np.array([owner[g] in mine for g in gs])
+        out, ft = {}, np.zeros(6)
+        for i in np.nonzero(is_mine)[0]:
+            near = np.nonzero(~is_mine & np.all(np.abs(mid - mid[i]) <= half + half[i], axis=1))[0]
+            for j in near:
+                dist = mujoco.mj_geomDistance(m, d, int(gs[i]), int(gs[j]), 0.001, ft)
+                if dist < 0:
+                    k = owner[int(gs[j])]
+                    out[k] = max(out.get(k, 0.0), -float(dist))
+        return out
+
+    def _thing_name(self, k) -> str:
+        kind, uid = k
+        if kind == "object" and self.find(uid):
+            return "the " + catalog.item(self.find(uid).item)["label"].lower()
+        st = self.station(uid)
+        name = (st.name or uid) if st else uid
+        return f"the table of {name}" if kind == "table" else name
+
+    def _no_overlap(self, mine, edit):
+        """Make an edit (edit()), then undo it and raise if it put any of mine (a function giving
+        the moved things' keys) into something else it wasn't already in."""
+        with self.lock:
+            if self.scene_mode != "free":
+                return edit()
+            state = self.scene_state()
+            before = self._sunk(mine())
+            out = edit()
+            after = self._sunk(mine())
+            bad = [k for k, v in after.items() if v > OVERLAP_OK and v > before.get(k, 0.0) + 0.002]
+            if bad:
+                self.restore_scene(state)
+                k = max(bad, key=after.get)
+                raise RobotError(f"it would go inside {self._thing_name(k)}")
+            return out
+
+    def _station_things(self, uid: str) -> set:
+        """A station's robot (with its stand), its table and what stands on that table."""
+        st = self.station(uid)
+        if st is None:
+            return set()
+        out = {("robot", uid), ("table", uid)} | {("object", p.uid) for p in self._on_table(st)}
+        if not st.bare:              # robots with no table of their own standing on it
+            out |= {("robot", o.uid) for o in self.stations
+                    if o.bare and o.uid != uid and st.holds(*o.pos) and abs(o.ground - st.top) < 0.03}
+        return out
+
+    def add(self, item: str, pos, yaw: float = 0.0, check: bool = False) -> str:
+        """Put a new object down (check: refuse if it would be inside something)."""
+        if not check:
+            return self._add(item, pos, yaw)
+        new = []
+        return self._no_overlap(lambda: {("object", u) for u in new},
+                                lambda: new.append(self._add(item, pos, yaw)) or new[0])
+
+    def move(self, uid: str, pos, yaw: float | None = None):
+        return self._no_overlap(lambda: {("object", uid)}, lambda: self._move(uid, pos, yaw))
+
+    def translate(self, uid: str, x: float | None = None, y: float | None = None, lift: float | None = None):
+        return self._no_overlap(lambda: {("object", uid)}, lambda: self._translate(uid, x, y, lift))
+
+    def orient(self, uid: str, euler=None, axis: str | None = None, degrees: float = 0.0):
+        return self._no_overlap(lambda: {("object", uid)}, lambda: self._orient(uid, euler, axis, degrees))
+
+    def add_station(self, robot: str, pos, yaw: float = 0.0, kind: str = "table", starter: bool = True,
+                    task: str = "", free: bool = False, open_cell: bool = False, ground: float = 0.0,
+                    check: bool = False) -> str:
+        """A new station (_add_station); check: refuse if its robot or table would be inside something."""
+        go = lambda: self._add_station(robot, pos, yaw, kind, starter, task, free, open_cell, ground)
+        if not check:
+            return go()
+        new = []
+        return self._no_overlap(lambda: self._station_things(new[0]) if new else set(),
+                                lambda: new.append(go()) or new[0])
+
+    def move_station(self, uid: str, pos, yaw: float | None = None):
+        mine = self._station_things(uid)      # what rides along is decided where it stands now
+        return self._no_overlap(lambda: mine, lambda: self._move_station(uid, pos, yaw))
+
+    def place_robot(self, uid: str, x: float | None = None, y: float | None = None, z: float | None = None,
+                    heading: float | None = None):
+        return self._no_overlap(lambda: {("robot", uid)}, lambda: self._place_robot(uid, x, y, z, heading))
 
     def robot_spot(self, robot: str, x: float, y: float, yaw: float = 0.0, exclude: str | None = None) -> dict:
         """Whether a robot on its own (no table) can stand with its base at world (x, y), turned
