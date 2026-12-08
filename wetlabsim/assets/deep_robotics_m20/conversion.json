@@ -1,0 +1,686 @@
+{
+ "bodies": {
+  "base_link": {
+   "mass_package": 15.882,
+   "mass_mjcf": 15.882,
+   "simready_box": [
+    [
+     -0.4087,
+     -0.1198,
+     -0.089
+    ],
+    [
+     0.4087,
+     0.1193,
+     0.085
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.4096,
+     -0.1205,
+     -0.0892
+    ],
+    [
+     0.4077,
+     0.1197,
+     0.0852
+    ]
+   ],
+   "mirrored_in_mjcf": [
+    -1.0,
+    1.0,
+    1.0
+   ],
+   "box_offset_m": 0.001,
+   "visual_tris": 44843
+  },
+  "fl_wheel": {
+   "mass_package": 0.638,
+   "mass_mjcf": 0.638,
+   "simready_box": [
+    [
+     -0.0898,
+     -0.0232,
+     -0.0898
+    ],
+    [
+     0.0898,
+     0.0273,
+     0.0898
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0898,
+     -0.0255,
+     -0.09
+    ],
+    [
+     0.0899,
+     0.0255,
+     0.0899
+    ]
+   ],
+   "box_offset_m": 0.0023,
+   "visual_tris": 9016
+  },
+  "fr_wheel": {
+   "mass_package": 0.638,
+   "mass_mjcf": 0.638,
+   "simready_box": [
+    [
+     -0.0898,
+     -0.0253,
+     -0.0898
+    ],
+    [
+     0.0898,
+     0.0253,
+     0.0898
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0898,
+     -0.0256,
+     -0.0901
+    ],
+    [
+     0.09,
+     0.0255,
+     0.0898
+    ]
+   ],
+   "box_offset_m": 0.0003,
+   "visual_tris": 2452
+  },
+  "hl_wheel": {
+   "mass_package": 0.638,
+   "mass_mjcf": 0.638,
+   "simready_box": [
+    [
+     -0.0898,
+     -0.0255,
+     -0.0898
+    ],
+    [
+     0.0898,
+     0.0254,
+     0.0898
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0901,
+     -0.0255,
+     -0.0899
+    ],
+    [
+     0.0901,
+     0.0253,
+     0.0901
+    ]
+   ],
+   "box_offset_m": 0.0003,
+   "visual_tris": 2542
+  },
+  "hr_wheel": {
+   "mass_package": 0.638,
+   "mass_mjcf": 0.638,
+   "simready_box": [
+    [
+     -0.0898,
+     -0.0254,
+     -0.0898
+    ],
+    [
+     0.0898,
+     0.0255,
+     0.0898
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0899,
+     -0.0255,
+     -0.0898
+    ],
+    [
+     0.0901,
+     0.0253,
+     0.0899
+    ]
+   ],
+   "box_offset_m": 0.0003,
+   "visual_tris": 2548
+  },
+  "fl_knee": {
+   "mass_package": 1.145,
+   "mass_mjcf": 1.145,
+   "simready_box": [
+    [
+     -0.0575,
+     -0.037,
+     -0.295
+    ],
+    [
+     0.0575,
+     0.0461,
+     0.0575
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0569,
+     -0.0387,
+     -0.2951
+    ],
+    [
+     0.0573,
+     0.0458,
+     0.0573
+    ]
+   ],
+   "box_offset_m": 0.0017,
+   "visual_tris": 3193
+  },
+  "fr_knee": {
+   "mass_package": 1.145,
+   "mass_mjcf": 1.145,
+   "simready_box": [
+    [
+     -0.0575,
+     -0.0471,
+     -0.295
+    ],
+    [
+     0.0575,
+     0.036,
+     0.0575
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0575,
+     -0.0458,
+     -0.2949
+    ],
+    [
+     0.0574,
+     0.0381,
+     0.0573
+    ]
+   ],
+   "box_offset_m": 0.0021,
+   "visual_tris": 3193
+  },
+  "hl_knee": {
+   "mass_package": 1.145,
+   "mass_mjcf": 1.145,
+   "simready_box": [
+    [
+     -0.0575,
+     -0.037,
+     -0.295
+    ],
+    [
+     0.0575,
+     0.0461,
+     0.0575
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0574,
+     -0.0381,
+     -0.2949
+    ],
+    [
+     0.0575,
+     0.0458,
+     0.0573
+    ]
+   ],
+   "box_offset_m": 0.0011,
+   "visual_tris": 3193
+  },
+  "hr_knee": {
+   "mass_package": 1.145,
+   "mass_mjcf": 1.145,
+   "simready_box": [
+    [
+     -0.0575,
+     -0.0461,
+     -0.295
+    ],
+    [
+     0.0575,
+     0.037,
+     0.0575
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0574,
+     -0.0458,
+     -0.2949
+    ],
+    [
+     0.0576,
+     0.0387,
+     0.0573
+    ]
+   ],
+   "box_offset_m": 0.0017,
+   "visual_tris": 3194
+  },
+  "fl_hipy": {
+   "mass_package": 2.618,
+   "mass_mjcf": 2.618,
+   "simready_box": [
+    [
+     -0.0575,
+     0.0105,
+     -0.3075
+    ],
+    [
+     0.0575,
+     0.1599,
+     0.0485
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0573,
+     0.011,
+     -0.3075
+    ],
+    [
+     0.0577,
+     0.1613,
+     0.0487
+    ]
+   ],
+   "box_offset_m": 0.0014,
+   "visual_tris": 12909
+  },
+  "fr_hipy": {
+   "mass_package": 2.618,
+   "mass_mjcf": 2.618,
+   "simready_box": [
+    [
+     -0.0575,
+     -0.1599,
+     -0.3075
+    ],
+    [
+     0.0575,
+     -0.0105,
+     0.0485
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0572,
+     -0.1603,
+     -0.3075
+    ],
+    [
+     0.0573,
+     -0.011,
+     0.0484
+    ]
+   ],
+   "box_offset_m": 0.0005,
+   "visual_tris": 15874
+  },
+  "hl_hipy": {
+   "mass_package": 2.618,
+   "mass_mjcf": 2.618,
+   "simready_box": [
+    [
+     -0.0575,
+     0.0105,
+     -0.3075
+    ],
+    [
+     0.0575,
+     0.1599,
+     0.0485
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0577,
+     0.011,
+     -0.3076
+    ],
+    [
+     0.0575,
+     0.1605,
+     0.0487
+    ]
+   ],
+   "box_offset_m": 0.0005,
+   "visual_tris": 3603
+  },
+  "hr_hipy": {
+   "mass_package": 2.618,
+   "mass_mjcf": 2.618,
+   "simready_box": [
+    [
+     -0.0575,
+     -0.1599,
+     -0.3075
+    ],
+    [
+     0.0575,
+     -0.0105,
+     0.0485
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0577,
+     -0.1604,
+     -0.3075
+    ],
+    [
+     0.0573,
+     -0.011,
+     0.0487
+    ]
+   ],
+   "box_offset_m": 0.0005,
+   "visual_tris": 3574
+  },
+  "fl_hipx": {
+   "mass_package": 0.25996,
+   "mass_mjcf": 0.25996,
+   "simready_box": [
+    [
+     -0.059,
+     -0.0225,
+     -0.0465
+    ],
+    [
+     0.0468,
+     0.0225,
+     0.0465
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0642,
+     -0.0224,
+     -0.0468
+    ],
+    [
+     0.0468,
+     0.0449,
+     0.0468
+    ]
+   ],
+   "box_offset_m": 0.0223,
+   "visual_tris": 152
+  },
+  "fr_hipx": {
+   "mass_package": 0.25996,
+   "mass_mjcf": 0.25996,
+   "simready_box": [
+    [
+     -0.059,
+     -0.0225,
+     -0.0465
+    ],
+    [
+     0.0468,
+     0.0225,
+     0.0465
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0641,
+     -0.0395,
+     -0.0468
+    ],
+    [
+     0.0468,
+     0.0224,
+     0.0468
+    ]
+   ],
+   "box_offset_m": 0.017,
+   "visual_tris": 152
+  },
+  "hl_hipx": {
+   "mass_package": 0.25996,
+   "mass_mjcf": 0.25996,
+   "simready_box": [
+    [
+     -0.0468,
+     -0.0225,
+     -0.0465
+    ],
+    [
+     0.059,
+     0.0225,
+     0.0465
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0468,
+     -0.0224,
+     -0.0468
+    ],
+    [
+     0.0641,
+     0.0395,
+     0.0468
+    ]
+   ],
+   "box_offset_m": 0.017,
+   "visual_tris": 152
+  },
+  "hr_hipx": {
+   "mass_package": 0.25996,
+   "mass_mjcf": 0.25996,
+   "simready_box": [
+    [
+     -0.0468,
+     -0.0225,
+     -0.0465
+    ],
+    [
+     0.059,
+     0.0225,
+     0.0465
+    ]
+   ],
+   "mjcf_box": [
+    [
+     -0.0468,
+     -0.0395,
+     -0.0468
+    ],
+    [
+     0.0642,
+     0.0224,
+     0.0468
+    ]
+   ],
+   "box_offset_m": 0.017,
+   "visual_tris": 152
+  }
+ },
+ "joints": {
+  "fl_hipx_joint": {
+   "range_deg_package": [
+    -24.981,
+    35.008
+   ],
+   "range_deg_mjcf": [
+    -24.981,
+    35.008
+   ]
+  },
+  "fl_hipy_joint": {
+   "range_deg_package": [
+    -130.978,
+    147.995
+   ],
+   "range_deg_mjcf": [
+    -130.978,
+    147.995
+   ]
+  },
+  "fl_knee_joint": {
+   "range_deg_package": [
+    -160.944,
+    159.97
+   ],
+   "range_deg_mjcf": [
+    -160.944,
+    159.97
+   ]
+  },
+  "fl_wheel_joint": {
+   "range_deg_package": [
+    -Infinity,
+    Infinity
+   ]
+  },
+  "fr_hipx_joint": {
+   "range_deg_package": [
+    -35.008,
+    24.981
+   ],
+   "range_deg_mjcf": [
+    -35.008,
+    24.981
+   ]
+  },
+  "fr_hipy_joint": {
+   "range_deg_package": [
+    -130.978,
+    147.995
+   ],
+   "range_deg_mjcf": [
+    -130.978,
+    147.995
+   ]
+  },
+  "fr_knee_joint": {
+   "range_deg_package": [
+    -160.944,
+    159.97
+   ],
+   "range_deg_mjcf": [
+    -160.944,
+    159.97
+   ]
+  },
+  "fr_wheel_joint": {
+   "range_deg_package": [
+    -Infinity,
+    Infinity
+   ]
+  },
+  "hl_hipx_joint": {
+   "range_deg_package": [
+    -24.981,
+    35.008
+   ],
+   "range_deg_mjcf": [
+    -24.981,
+    35.008
+   ]
+  },
+  "hl_hipy_joint": {
+   "range_deg_package": [
+    -147.995,
+    130.978
+   ],
+   "range_deg_mjcf": [
+    -147.995,
+    130.978
+   ]
+  },
+  "hl_knee_joint": {
+   "range_deg_package": [
+    -159.97,
+    160.944
+   ],
+   "range_deg_mjcf": [
+    -159.97,
+    160.944
+   ]
+  },
+  "hl_wheel_joint": {
+   "range_deg_package": [
+    -Infinity,
+    Infinity
+   ]
+  },
+  "hr_hipx_joint": {
+   "range_deg_package": [
+    -35.008,
+    24.981
+   ],
+   "range_deg_mjcf": [
+    -35.008,
+    24.981
+   ]
+  },
+  "hr_hipy_joint": {
+   "range_deg_package": [
+    -147.995,
+    130.978
+   ],
+   "range_deg_mjcf": [
+    -147.995,
+    130.978
+   ]
+  },
+  "hr_knee_joint": {
+   "range_deg_package": [
+    -159.97,
+    160.944
+   ],
+   "range_deg_mjcf": [
+    -159.97,
+    160.944
+   ]
+  },
+  "hr_wheel_joint": {
+   "range_deg_package": [
+    -Infinity,
+    Infinity
+   ]
+  }
+ },
+ "collision_meshes": [],
+ "mesh_files": [
+  "base_link.STL",
+  "fl_hipx.STL",
+  "fl_hipy.STL",
+  "fl_knee.STL",
+  "fl_wheel.STL",
+  "fr_hipx.STL",
+  "fr_hipy.STL",
+  "fr_knee.STL",
+  "fr_wheel.STL",
+  "hl_hipx.STL",
+  "hl_hipy.STL",
+  "hl_knee.STL",
+  "hl_wheel.STL",
+  "hr_hipx.STL",
+  "hr_hipy.STL",
+  "hr_knee.STL",
+  "hr_wheel.STL"
+ ],
+ "visual_tris": 110742
+}

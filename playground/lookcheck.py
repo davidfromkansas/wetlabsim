@@ -28,6 +28,7 @@ import threading
 import mujoco
 from PIL import Image
 
+from . import sceneplan as SP
 from . import aimade as AI
 from . import catalog
 
@@ -117,6 +118,49 @@ def scene_views(sim, focus: list[tuple[float, float]], stations: list) -> list[t
     return list(zip([v[0] for v in views], _shoot(m, d, [v[1] for v in views])))
 
 
+def photo_view(sim, camera: dict, offset, width: int = 768, aspect: float = 1.5, opened_uids=()) -> bytes:
+    """The scene drawn from where the photo was taken (photoscene.parse_camera: height, pitch and
+    horizontal field of view, looking along +y from the room frame's origin, which went down at
+    `offset`). `opened_uids`: these objects' doors, drawers and lids drawn at the far end of their
+    range. A JPEG `width` wide, `aspect` = the photo's width / height."""
+    with sim.lock:
+        m = sim.m
+        d = mujoco.MjData(m)
+        d.qpos[:] = sim.d.qpos
+    for u in opened_uids:
+        pre = f"obj_{u}__"
+        for j in range(m.njnt):
+            b = int(m.jnt_bodyid[j])
+            if not (m.body(b).name.startswith(pre) and m.jnt_limited[j]
+                    and m.jnt_type[j] in (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE))):
+                continue
+            a = m.jnt_qposadr[j]
+            lo, hi = m.jnt_range[j]
+            d.qpos[a] = hi if abs(hi - d.qpos[a]) >= abs(lo - d.qpos[a]) else lo
+    mujoco.mj_forward(m, d)
+    h = max(16, int(round(width / max(0.3, aspect))))
+    fovx = math.radians(float(camera["fov"]))
+    fovy = math.degrees(2 * math.atan(math.tan(fovx / 2) / max(0.3, aspect)))
+    pitch = float(camera["pitch"])
+    eye = (float(offset[0]), float(offset[1]), float(camera["height"]))
+    dist = 1.0
+    fwd = (0.0, math.cos(math.radians(pitch)), math.sin(math.radians(pitch)))
+    cam = _cam(tuple(e + dist * f for e, f in zip(eye, fwd)), dist, 90, pitch)
+    with _render_lock:
+        old = (m.vis.global_.fovy, m.vis.global_.offwidth, m.vis.global_.offheight)
+        try:
+            m.vis.global_.fovy = fovy
+            m.vis.global_.offwidth, m.vis.global_.offheight = max(old[1], width), max(old[2], h)
+            r = mujoco.Renderer(m, h, width)
+            try:
+                r.update_scene(d, camera=cam)
+                return _jpeg(r.render())
+            finally:
+                r.close()
+        finally:
+            m.vis.global_.fovy = old[0]
+
+
 def images(pics) -> list[dict]:
     """Pictures as content blocks for photoscene.ask_stream (each named in a text block before it)."""
     import base64
@@ -171,6 +215,10 @@ def look_object(b, o: dict, ok: dict) -> dict:
     cur_o, cur_ok = o, ok
     scene = getattr(b, "prompt", "") or getattr(b, "note", "")
     scene_line = f"\nIt is for this scene: {scene[:300]}" if scene else ""
+    on = SP.parts_on(getattr(b, "plan_items", None) or [], o["name"])
+    if on:
+        scene_line += ("\nThese stand on, in or above it and are separate objects, so it must NOT include them "
+                       "(leave their space): " + ", ".join(on) + ".")
     fixes = 0
     while not b.stop:
         last = fixes >= OBJECT_FIXES
@@ -354,6 +402,214 @@ def look_scene(b, focus_uids: list[str], addable: list[str]) -> None:
             [u for u in b.objects if u not in focus_uids]
 
 
+# ------------------------------------------------------------------ level 3: the scene against the photo
+PHOTO_ROUNDS = 3         # rounds of comparing the scene, drawn from the photo's camera, with the photo
+MAX_NEW = 8              # objects one round may add (each made and tested like the first ones)
+
+LOOK_PHOTO = """COMPARE WITH THE PHOTO. The first picture is the photo. After these words come pictures of \
+the scene you built, drawn in MuJoCo from where you estimated the photo was taken (camera {cam_h:.2f} m up, \
+pitch {cam_p:.0f} degrees, horizontal field of view {cam_f:.0f} degrees, looking along +y from the room \
+frame's origin), once as it stands and once with every door, drawer and lid opened, then from above.
+
+The scene, in your room frame (metres; x, y = the middle of the footprint, z = the bottom's height, yaw in \
+degrees, size = width x depth x height):
+{objects}
+
+Compare the drawing from the photo's camera with the photo, thing by thing: is every object in the photo \
+there, in the same place, the same size, the same colour and turned the same way? Are the walls, windows \
+and the big furniture where the photo has them? Do the doors, drawers and sashes the photo shows exist and \
+open (second drawing)? If the whole drawing is shifted, tilted or zoomed against the photo while the \
+objects sit right relative to each other, the camera estimate is off: fix the camera, not the objects.
+
+Answer with one line first: SCORE: n/10 (10 = the drawing could pass for the photo). Then the problems, most \
+important first, in a few short lines.
+{tail}"""
+
+PHOTO_TAIL = """If the score is {good} or more, stop there. Otherwise end with the changes. First the edits as JSON \
+(at most {n}), in the room frame:
+```json
+{{"edits": [
+  {{"do": "move", "id": "o3", "x": 1.20, "y": 3.40, "z": 0, "yaw": 90}},
+  {{"do": "remove", "id": "o5"}},
+  {{"do": "camera", "height": 1.5, "pitch": -12, "fov": 75}}
+]}}
+```
+"move" puts an object at x, y (z and yaw optional, else as they are). To rebuild an object that is wrong in \
+shape, size or moving parts, "remove" it and write it again below. Then, for things that are missing or \
+rebuilt (at most {new}), write them as <object> elements in the same format as before, with their room-frame \
+x, y, z and yaw, inside <scene title="additions" objects="k"> ... </scene>, and nothing after it."""
+
+
+def _room_lines(b, uids) -> tuple[dict, str]:
+    s, (ox, oy) = b.sim, b.offset
+    ids, rows = {}, []
+    for k, u in enumerate(uids, 1):
+        p = s.find(u)
+        if p is None:
+            continue
+        sz = catalog.meta(p.item)["size"]
+        key = f"o{k}"
+        ids[key] = u
+        rows.append(f"- {key}: {catalog.item(p.item)['label']} ({'fixed' if catalog.item(p.item)['fixed'] else 'loose'}) "
+                    f"at x {p.pos[0] - ox:.2f}, y {p.pos[1] - oy:.2f}, z {p.pos[2]:.2f}, "
+                    f"yaw {math.degrees(p.yaw):.0f}, size {sz[0]:.2f} x {sz[1]:.2f} x {sz[2]:.2f}")
+    return ids, "\n".join(rows)
+
+
+def photo_pics(b, uids) -> list[tuple[str, bytes]]:
+    aspect = 1.5
+    try:
+        im = Image.open(io.BytesIO(b.photo))
+        aspect = im.width / im.height
+    except Exception:  # noqa: BLE001
+        pass
+    pics = [("the scene from the photo's camera", photo_view(b.sim, b.camera, b.offset, 1024, aspect)),
+            ("the same, every door, drawer and lid opened",
+             photo_view(b.sim, b.camera, b.offset, 1024, aspect, opened_uids=uids))]
+    focus = [tuple(b.sim.find(u).pos[:2]) for u in uids if b.sim.find(u) is not None]
+    return pics + scene_views(b.sim, focus, [])[:1]
+
+
+def look_photo(b, land=None) -> None:
+    """Level 3 for a scene from a photo (photoscene.PhotoBuild): the scene drawn from the photo's
+    camera next to the photo; the model moves, removes, rebuilds and adds objects (furniture too,
+    since nearly everything in a photo of a room is furniture) and corrects its camera estimate.
+    Up to PHOTO_ROUNDS rounds; a round that scores lower than the scene before it is undone.
+    `land()`: called after each round of changes that scored at least as well as the best before it
+    (photoscene.PhotoBuild._land: polishing on a copy, this puts it into the live scene)."""
+    from . import photoscene as PS
+    s = b.sim
+    best = None                      # (score, scene state, objects, camera)
+    for rnd in range(PHOTO_ROUNDS + 1):
+        if b.stop:
+            return
+        last = rnd == PHOTO_ROUNDS
+        uids = [u for u in b.objects if s.find(u) is not None]
+        ids, rows = _room_lines(b, uids)
+        try:
+            pics = photo_pics(b, uids)
+        except Exception as e:  # noqa: BLE001
+            print("look check: no pictures from the photo's camera", e)
+            return
+        cam = b.camera
+        text = LOOK_PHOTO.format(cam_h=cam["height"], cam_p=cam["pitch"], cam_f=cam["fov"], objects=rows or "(none)",
+                                 tail=SCORE_TAIL if last else PHOTO_TAIL.format(good=GOOD + 1, n=3 * MAX_EDITS, new=MAX_NEW))
+        b._think("\n\n**Comparing the scene with the photo**")
+        try:
+            ans = b._ask(text, "high", images=images(pics))
+        except Exception as e:  # noqa: BLE001
+            print("look check against the photo failed:", e)
+            return
+        score = parse_score(ans)
+        _note(b, "the scene against the photo", score, _problems(ans), pics)
+        if score is None:
+            return
+        b.photo_scores = getattr(b, "photo_scores", []) + [score]
+        if best is not None and score < best[0]:
+            b._think(f"\n\n**Put the scene back**: the changes scored {score}/10, lower than {best[0]}/10")
+            s.restore_scene(best[1])
+            b.objects[:] = best[2]
+            b.camera = best[3]
+            return
+        best = (score, s.scene_state(), list(b.objects), dict(b.camera))
+        if rnd and land is not None:
+            land()
+            if b.stop:
+                return
+        if score >= GOOD + 1 or last:
+            b._think(f"\n\n**The scene against the photo: {score}/10**")
+            return
+        done = _photo_edits(b, ans, ids)
+        b._think(f"\n\n**Changed the scene** ({done} changes), scored {score}/10 before")
+        if not done:
+            return
+
+
+def _photo_edits(b, ans: str, ids: dict) -> int:
+    from . import photoscene as PS
+    s, (ox, oy) = b.sim, b.offset
+    done = 0
+    body = ans.split("<scene")[0]
+    for e in parse_edits(body) + _camera_edits(body):
+        try:
+            if e["do"] == "camera":
+                for k, lo, hi in (("height", 0.2, 6.0), ("pitch", -89.0, 45.0), ("fov", 20.0, 150.0)):
+                    v = _num(e.get(k), b.camera[k])
+                    if lo <= v <= hi:
+                        b.camera[k] = v
+                done += 1
+                continue
+            u = ids.get(str(e.get("id") or ""))
+            if u is None or s.find(u) is None:
+                continue
+            if e["do"] == "remove":
+                s.remove(u)
+                if u in b.objects:
+                    b.objects.remove(u)
+                done += 1
+            elif e["do"] in ("move", "turn"):
+                p = s.find(u)
+                x = ox + _num(e.get("x"), p.pos[0] - ox)
+                y = oy + _num(e.get("y"), p.pos[1] - oy)
+                yaw = math.radians(_num(e.get("yaw", e.get("deg")), math.degrees(p.yaw)))
+                if catalog.item(p.item)["fixed"]:
+                    z = max(0.0, _num(e.get("z"), p.pos[2]))
+                    s.move(u, (x, y, z), yaw)
+                else:
+                    spot, _ = _fit(s, p.item, x, y, yaw, None, u)
+                    if not spot:
+                        continue
+                    s.move(u, spot["pos"], yaw)
+                done += 1
+        except Exception as ex:  # noqa: BLE001
+            print("look check: an edit against the photo didn't fit:", e, ex)
+    if "<scene" in ans:
+        new = PS.parse_scene(ans[ans.find("<scene"):])[1][:MAX_NEW]
+        for o in new:
+            if b.stop:
+                break
+            got = b._make(o, look=False)
+            if got:
+                for u in _same_spot(b, got):    # a rebuilt object whose old one wasn't removed
+                    s.remove(u)
+                    b.objects.remove(u)
+                had = len(b.objects)
+                b._put(got, b.offset)
+                done += len(b.objects) > had
+    return done
+
+
+def _same_spot(b, o: dict) -> list[str]:
+    """The scene's objects standing where the new object `o` goes, at about its size: the model
+    rebuilt them without removing the old ones, so the new one replaces them (no two copies of a
+    fume hood inside each other)."""
+    s, (ox, oy) = b.sim, b.offset
+    x, y, z = o["x"] + ox, o["y"] + oy, o["z"]
+    w, d, h = (float(v) for v in o["size"])
+    out = []
+    for u in list(b.objects):
+        p = s.find(u)
+        meta = AI.meta(p.item) if p is not None and AI.is_ai(p.item) else None
+        if not meta:
+            continue
+        pw, pd, ph = (float(v) for v in meta["size"])
+        near = math.hypot(p.pos[0] - x, p.pos[1] - y) < 0.25 * min(w, d, pw, pd) + 0.03
+        alike = all(abs(a - c) <= 0.3 * max(a, c) for a, c in ((max(w, d), max(pw, pd)), (min(w, d), min(pw, pd)), (h, ph)))
+        if near and alike and abs(p.pos[2] - z) < 0.3 * max(h, ph):
+            out.append(u)
+    return out
+
+
+def _camera_edits(text: str) -> list[dict]:
+    """parse_edits keeps move/turn/remove/add only: the camera edit, read on its own."""
+    f = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text or "", re.S)
+    try:
+        got = json.loads(f[-1]).get("edits") or [] if f else []
+    except (ValueError, AttributeError):
+        return []
+    return [e for e in got if isinstance(e, dict) and e.get("do") == "camera"][:1]
+
+
 def _describe(b, uids):
     """id ("r1", "f2", "o3") -> {"uid", "kind", "label", "at" (x, y) world}, and the scene's middle."""
     s = b.sim
@@ -525,5 +781,9 @@ def apply_edits(b, edits, ids, mid, addable: set, why: list | None = None) -> in
 
 
 def fake_look(text: str) -> str:
-    """A pretend model's look (tests, WETLAB_SCENEGEN_FAKE): fine as it is."""
+    """A pretend model's look (tests, WETLAB_SCENEGEN_FAKE): fine as it is. WETLAB_LOOK_FAKE_DELAY:
+    seconds each look takes (to watch the page while a scene is polished)."""
+    import os
+    import time
+    time.sleep(float(os.environ.get("WETLAB_LOOK_FAKE_DELAY", "0") or 0))
     return "SCORE: 9/10\nLooks like the real thing; nothing to change."

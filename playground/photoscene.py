@@ -1,10 +1,9 @@
 """A scene from a photo: the person drops in a photo of a real place in "Create scene", and a
-language model on their own key (or ChatGPT sign-in) rebuilds it. By default as a "digital
-cousin" (COUSIN): the model measures every object and matches it to the closest library object
-that does the same job, and only what the library lacks is made, from simple shapes, as small
-MuJoCo models with real-looking sizes, guessed masses and working doors, drawers and lids
-(playground/aimade.py checks each one). With "Make everything with AI" (exact) every object is
-made that way. The scene is put down on a free spot of the floor, with no robot: the person adds
+language model on their own key (or ChatGPT sign-in) rebuilds every object in it from simple
+shapes, as small MuJoCo models with real-looking sizes, guessed masses and working doors,
+drawers and lids (playground/aimade.py checks each one). A "digital cousin" mode (COUSIN, off:
+library objects first, the model makes only what the library lacks) is kept in the code but not
+offered on the page. The scene is put down on a free spot of the floor, with no robot: the person adds
 robots afterwards.
 
 While the model works, its thinking (the summaries the companies stream) is shown live, with the
@@ -33,12 +32,16 @@ import urllib.request
 from . import aimade as AI
 from . import lookcheck as LC
 from . import scenegen as SG
+from . import sceneplan as SP
+from .sceneplan import CAMERA, _f, parse_camera, parse_plan, snap_to_walls, split_items  # noqa: F401  (the shared plan)
 from .scenegen import ModelError
 
 MAX_TRIES = 3
-FIX_AT_ONCE = 6               # objects tested (and sent back to fix) side by side
-MAX_OBJECTS = 46          # up to 40 things + 6 walls
+FIX_AT_ONCE = 8               # objects tested (and sent back to fix) side by side
+MAX_OBJECTS = 150         # in a scene, copies included (one answer: at most 40 things + 6 walls)
 MAX_PHOTO_BYTES = 6_000_000
+VIEW_FOVY = 45                # the page's 3D view (view3d.js FOVY), and the shape of its stage
+VIEW_ASPECT = 1.6
 THINKING_KEEP = 4000          # characters of thinking the page is sent
 PHOTO_TIMEOUT = 25 * 60       # s: the longest a model may take over one answer
 STEP = None                   # on_think(STEP): a thinking step ended that has no words to show
@@ -54,14 +57,18 @@ Work it out in five steps. Keep your written notes short (at most 12 lines befor
 the photo, each as its own fixed object named "Wall (back)", "Wall (left)" and so on: its real length, \
 height and colour, about 0.12 m thick, standing on the floor, with openings where the photo shows a door, \
 window or doorway (build the wall from boxes around the opening, and the window or door as its own object). \
-A wall behind the camera that the photo doesn't show is not built. Leave out the floor (the playground has \
-its own) and the ceiling. Keep things fixed to walls (wall cabinets, shelves, boards) at their real height. \
+A wall behind the camera that the photo doesn't show is not built. Build the floor you see as one fixed \
+object named "Floor": a box 0.01 m thick at z=0 under the whole room, from wall to wall and from the back wall \
+to the camera (y=0), in the photo's floor finish (see step 5). Leave out the ceiling. Keep things fixed to walls (wall cabinets, shelves, boards) at their real height. \
 Ignore any people (and pets) in the photo: don't build them, and build \
 what they hide or hold as it would be without them (a chair someone sits on is an empty chair; something \
 in a person's hand is left out).
 2. SCALE. Pick 2-3 objects whose real size you know well (counter height 0.90 m, table 0.75 m, door \
 2.0 x 0.8 m, mug 0.10 m tall, soda can 0.12 m, A4 paper 0.30 x 0.21 m, floor tiles 0.30 or 0.60 m) and say \
-which you used. Estimate where the camera stands and its height.
+which you used. Estimate where the camera stands: its height above the floor, how many degrees it \
+looks down (pitch: 0 = level, -15 = tilted down), and the photo's horizontal field of view in degrees \
+(a phone's main camera about 70, a wide-angle lens about 100). The room frame below is set so the camera \
+looks straight along +y.
 3. MEASURE. For each object: width x depth x height, where it stands, and how it is turned. Room frame: \
 origin = the floor point straight below the camera, +x to the right, +y away from the camera into the \
 scene, z up. Check that nothing overlaps, everything rests on something, nothing floats, and small items \
@@ -72,10 +79,16 @@ mugs, bottles, fruit, tools, small boxes, chairs). Give every part a realistic m
 water/food ~1000 kg/m3, wood ~600, plastic ~950, glass ~2500, steel ~7800, ceramic ~2300, a wall ~25 kg per m2 of its face; hollow items use \
 their shell, not their whole volume) and friction for its material (0.3 smooth to 1.0 rubber). Anything with \
 moving parts gets them, even when the object itself is fixed: microwave, oven and fridge doors, cabinet \
-doors, drawers, lids, laptop screens, toilet seats, windows. Each moving part is a child body with a \
+doors, drawers, lids, laptop screens, toilet seats, windows. Only what a person really opens, slides, lifts or \
+turns in use moves; adjustable fittings stay rigid (lamp arms and shades, blind slats, curtains, cords). A part \
+that stays where it is pushed against gravity (a fume hood sash on its counterweight, a blind on its cord lock, \
+an up-and-over door) gets gravcomp="1" on its body; a blind lifts as one part (one slide), not slat by slat. \
+Each moving part is a child body with a \
 hinge (turns) or slide (moves in a line) joint at the right edge, with its axis, a limited range \
 (e.g. microwave door 0 to 110 degrees, drawer 0 to 0.40 m), damping 0.05-1 and armature 0.01 so it moves \
-calmly. Doors start closed unless open in the photo. Collision shapes are the visible shapes: build hollow \
+calmly. Doors start closed unless open in the photo: model every door, drawer and lid in its CLOSED \
+place, so joint position 0 = closed and the range opens from 0 (0 to 110, or -110 to 0); never tilt a part open \
+with euler and close it with the joint. Collision shapes are the visible shapes: build hollow \
 things hollow (a microwave cavity from 5 walls, a cup from a base and a ring of thin boxes) so things \
 can go inside them.
 Every object is tested in MuJoCo before it goes in; build it to pass:
@@ -87,12 +100,21 @@ range than the part can really move (an elbow can't fold through its own arm).
 - Collision shapes follow the visible outside and keep handles, openings and rims usable; the mass of each part \
 fits its material and size.
 5. BUILD each object from simple shapes into a recognisable form: a mug = cylinder walls + base + handle, \
-a chair = seat + back + 4 legs, a microwave = hollow box + hinged door with a handle. Use the colours in the \
-photo.
+a chair = seat + back + 4 legs, a microwave = hollow box + hinged door with a handle. Take each colour from \
+the photo itself, not a generic one, and give each material its finish: metal specular 0.5-0.8 and shininess \
+0.6-0.9 (stainless steel about rgba 0.72 0.73 0.75), glass a little see-through (alpha 0.3-0.5), wood, fabric \
+and paint specular 0.1-0.2. Appliances show their real finish: a steel or white body, frame, handles and trim, \
+and black glass only where the photo has a window or panel; never make a whole appliance black. Surfaces \
+with a pattern use one of MuJoCo's built-in textures (no files): a wooden floor or worktop = a checker of two \
+close wood tones stretched to board size with grain dots, tiles = a checker the size of two tiles, e.g. \
+<texture name="boards" type="2d" builtin="checker" rgb1="0.60 0.43 0.28" rgb2="0.53 0.37 0.24" mark="random" \
+random="0.02" markrgb="0.42 0.30 0.20" width="512" height="512"/> with <material name="oak" texture="boards" \
+texuniform="true" texrepeat="8 0.8"/> (with texuniform, each checker square is 1/texrepeat m along x and y: \
+here boards 12.5 cm wide and 1.25 m long).
 
 ANSWER FORMAT. After your short notes, write the scene and nothing after it:
 
-<scene title="Short name of the place" objects="N">
+<scene title="Short name of the place" objects="N" camera_height="1.55" camera_pitch="-10" camera_fov="70">
 <object name="Microwave" kind="fixed" x="0.40" y="2.10" z="0.90" yaw="0">
 <mujoco>
   <asset><material name="steel" rgba="0.8 0.8 0.82 1" specular="0.5"/></asset>
@@ -120,9 +142,9 @@ counter-clockwise seen from above, 0 = its front faces the camera.
 Angles are in degrees.
 - One top <body> per object. Moving parts are child bodies, each with one hinge or slide <joint> and a plain name \
 saying what it is ("door_left", "drawer_top", "lid").
-- Allowed: <asset> with <material name rgba specular shininess reflectance> only; <body>, <geom> \
-(type box, cylinder, capsule, sphere or ellipsoid), <joint> (type hinge or slide), <inertial>. NOT allowed: \
-meshes, textures, files, <include>, <default>, lights, cameras, actuators, <freejoint> (the playground adds \
+- Allowed: <asset> with <material name rgba specular shininess reflectance texture texrepeat texuniform> and \
+built-in <texture> patterns; <body> (name, pos, euler, gravcomp), <geom> (type box, cylinder, capsule, sphere \
+or ellipsoid), <joint> (type hinge or slide), <inertial>. NOT allowed: meshes, texture files, files, <include>, <default>, lights, cameras, actuators, <freejoint> (the playground adds \
 those itself).
 - Every geom has mass= (or density=) and rgba= or material=. At most 40 bodies and 160 geoms per object.
 - Parts must not start inside each other where they move, and nothing may stick out below the object's \
@@ -131,22 +153,56 @@ bottom.
 
 # Split mode: one call plans the whole place (what, where, how big), then several calls build
 # their share of the objects at the same time. Same instructions; the long writing is shared out.
-SPLIT = os.environ.get("WETLAB_PHOTOSCENE_SPLIT", "") not in ("", "0")
-PER_BUILDER = 8               # objects each builder makes
-MAX_BUILDERS = 6
+# Split mode (the default): one call plans the whole place (what, where, how big, which part of the
+# photo), then several calls build their share of the objects at the same time, each with the photo
+# and a close-up of its objects. One answer for a whole room runs out of room part way (a room's worth
+# of drawers and doors is more than one answer holds), so the long writing is shared out. An object a
+# builder leaves out is asked for again on its own. WETLAB_PHOTOSCENE_SPLIT=0: one answer, as before.
+SPLIT = os.environ.get("WETLAB_PHOTOSCENE_SPLIT", "1") not in ("", "0")
+PER_BUILDER = 2               # objects each builder makes
+BUILD_AT_ONCE = 10            # builders asking the model at the same time
+CROP_PX = 768                 # the longest side of a close-up
 
 PLAN = """Do steps 1-3 above (inventory, scale, measure) for this photo, but don't build anything yet. \
 Answer with the plan only, and nothing after it:
 
-<plan title="Short name of the place">
+<plan title="Short name of the place" camera_height="1.55" camera_pitch="-10" camera_fov="70">
 <item name="Microwave" kind="fixed" x="0.40" y="2.10" z="0.90" yaw="0" w="0.50" d="0.36" h="0.28" \
-looks="stainless steel, black glass door, handle on the right" moves="door hinged on the left, opens 0-110 degrees"/>
+box="0.12 0.30 0.31 0.52" looks="stainless steel, black glass door, handle on the right" \
+moves="1 door hinged on the left edge, opens 0-110 degrees"/>
 ...
 </plan>
 
-One <item> per object you will build (at most 40, plus the walls), with the same names, kinds and \
-positions you would use in the scene; w, d, h = width, depth, height in metres; looks = colours, materials \
-and the main parts; moves = its moving parts (or "none")."""
+One <item> per object in the scene (up to 120, plus the walls), with the same names, kinds and \
+positions you would use in the scene; w, d, h = width, depth, height in metres; box = where the object is \
+in the photo, as left top right bottom fractions of the photo's width and height (0 to 1; leave it out for \
+a wall); looks = colours, materials and the main parts, with the layout of its front (e.g. "3 columns: \
+4 drawers on the left, 2 doors in the middle, 1 drawer over 1 door on the right"); moves = every moving \
+part the photo shows, counted (every drawer, door, lid, sash: e.g. "4 drawers slide out 0-0.45 m; 2 doors \
+hinged on their outer edges, 0-100 degrees"), or "none".
+- Split long runs of cabinets into separate objects of at most about 2.5 m each, with at most 12 moving \
+parts each (a kitchen run = several base units; an L-shaped counter = two straight runs). An island or \
+bench may be one object. Appliances (oven, microwave, hob, hood, sink and tap) are objects of their own \
+where they are separate things.
+- Leave nothing in the photo out: every cabinet, appliance, shelf, window, wall and fixture, and every \
+loose thing on the surfaces (each plate, glass, fork, knife...).
+- The floor is one item named "Floor" (kind fixed, z=0, h=0.01) under the whole room; its looks give the \
+finish, colours and pattern (e.g. "honey oak boards about 12 cm wide running front to back, two tones" or \
+"grey 60 cm tiles").
+- List the items in this order: the Floor and the walls first, then each piece of furniture followed right away \
+by the things that stand on, in or hang from it. Builders start on each item as soon as you have written it and \
+the things on it.
+- Things that are the same (matching chairs, plates, glasses, cutlery): describe the first one in full and \
+make each other one a copy of it, with only its own name and place: <item name="Chair 2" same_as="Chair 1" \
+x="1.20" y="3.40" z="0" yaw="180"/>. A copy is the same model placed again, so only use it for things \
+that really match."""
+
+def _separate(items: list[dict], group: list[dict]) -> str:
+    """The BUILD prompt's line naming the plan items that stand on or in this builder's objects."""
+    lines = [f'"{i["name"]}" has these on, in or above it: ' + ", ".join(on)
+             for i in group if (on := SP.parts_on(items, i["name"]))]
+    return (" Built separately:\n" + "\n".join(lines)) if lines else ""
+
 
 BUILD = """Here is the plan for the whole place in the photo, already worked out (positions in the room \
 frame, sizes w x d x h in metres):
@@ -155,8 +211,19 @@ frame, sizes w x d x h in metres):
 
 Now do steps 4 and 5 for ONLY these {n} objects from the plan: {names}.
 Keep each one's name, kind, x, y, z and yaw exactly as in the plan, and match its size, looks and moving \
-parts. Answer in the scene format with only these objects, and nothing after it: \
+parts: every moving part its "moves" lists is its own child body with a joint (count them), laid out \
+on its front as its "looks" says. After the photo come close-ups of these objects: copy their details. \
+Every other plan item is built separately by someone else, so leave it out of these objects \
+(e.g. a tap, sink, hob or microwave listed on its own goes in or on the counter, not inside it: leave its hole \
+or space).{separate} \
+Answer in the scene format with only these objects, and nothing after it: \
 <scene title="{title}" objects="{n}"> ... </scene>"""
+
+STILL_WRITING = """
+
+The plan is still being written: more items follow the ones above. Things that stand on, in or hang \
+from your objects (a sink, a tap, a hob, an appliance, things on a worktop or a shelf) are separate items \
+even when they aren't listed yet: leave their hole or space."""
 
 FIX = """Your object "{name}" failed its physics check in MuJoCo:
 {error}
@@ -164,15 +231,16 @@ FIX = """Your object "{name}" failed its physics check in MuJoCo:
 Here is what you wrote:
 {block}
 
-Write a fixed version of this one object: one <object> element in the same format, and nothing after it."""
+Write a fixed version of this one object: one <object> element in the same format, and nothing after it. \
+Keep every door, drawer and lid modelled closed at joint position 0."""
 
-# Digital cousin (the default): the scene is rebuilt from library objects that do the same job as
+# Digital cousin (off; David chose AI-makes-everything on Dec 7, 2026): the scene is rebuilt from library objects that do the same job as
 # what the photo shows (the same kind of thing, the same moving parts), at the photo's sizes and
 # spots, as ACDC's "digital cousins" (Dai et al., 2024) do. Only what the library lacks is made by
 # the model (scenegen.MAKE_SYSTEM, the photo attached), at most scenegen.MAX_MADE things; walls
 # are plain boxes our code builds. Faster than making everything, and the library's objects keep
-# their own looks and physics data. COUSIN=False (or "exact" from the page) makes everything.
-COUSIN = True
+# their own looks and physics data. COUSIN=True turns it back on.
+COUSIN = False
 
 COUSIN_SYSTEM = """You turn a photo of a real place into a "digital cousin" of it in a robot physics \
 playground (MuJoCo, metres, z up): the same kinds of things in the same places, with the same uses and \
@@ -389,9 +457,15 @@ def stream_for(provider: str):
 def _codex_stream(model, system, content, login, effort, on_think, on_text, stopped):
     """Through Codex on the person's ChatGPT plan: `codex exec --json -i photo.jpg`, whose event
     stream carries the model's reasoning summaries."""
-    prompt = system + "\n\n" + "\n\n".join(c["text"] for c in content if c["type"] == "text") + \
+    parts, imgs = [], []
+    for c in content:                    # the pictures go along as files, in order: say which is which
+        if c["type"] == "image":
+            imgs.append(base64.b64decode(c["source"]["data"]))
+            parts.append(f"(attached image {len(imgs)})")
+        else:
+            parts.append(c["text"])
+    prompt = system + "\n\n" + "\n\n".join(parts) + \
         "\n\nDon't run any commands or change any files: answer in the format above, as your final message."
-    imgs = [base64.b64decode(c["source"]["data"]) for c in content if c["type"] == "image"]
 
     seen: set = set()
     said: set = set()                    # thoughts shown, without spaces (both sources give each one)
@@ -615,11 +689,33 @@ def ask_stream(model_id, content, public, effort, on_think, on_text, stopped, sy
     if not key:
         label = SG.ACCT.PROVIDERS[m["provider"]]["label"]
         raise ModelError(f"connect your {label} API key in Settings to use {m['label']}")
-    if kind == "chatgpt":
-        call = _codex_stream
-    else:
-        call = stream_for(m["provider"])
-    return call(m["id"], system or SYSTEM, content, key, effort, on_think, on_text, stopped)
+    if kind != "chatgpt":
+        return stream_for(m["provider"])(m["id"], system or SYSTEM, content, key, effort, on_think, on_text, stopped)
+    if not refresh_due(key):
+        return _codex_stream(m["id"], system or SYSTEM, content, key, effort, on_think, on_text, stopped)
+    # ChatGPT's refresh tokens work once: when Codex is about to refresh the login, one call does it
+    # on its own and keeps the new login; the calls waiting here then go with that one. (Several
+    # calls refreshing the same login at once leave it broken: "refresh token was already used".)
+    with _REFRESH_LOCK:
+        kind, key = SG._cred(m["provider"], public)
+        return _codex_stream(m["id"], system or SYSTEM, content, key, effort, on_think, on_text, stopped)
+
+
+REFRESH_DAYS = 7              # Codex refreshes a ChatGPT login older than 8 days; a day's margin
+_REFRESH_LOCK = threading.Lock()
+
+
+def refresh_due(login: str) -> bool:
+    """Whether Codex will refresh this ChatGPT login (its file's last_refresh) on its next call."""
+    from datetime import datetime, timezone
+    try:
+        t = json.loads(login).get("last_refresh") or ""
+        when = datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+    except (ValueError, TypeError, AttributeError):
+        return True
+    return (datetime.now(timezone.utc) - when).total_seconds() > REFRESH_DAYS * 86400
 
 
 # ------------------------------------------------------------------ reading the answer
@@ -642,35 +738,6 @@ def parse_scene(text: str) -> tuple[str, list[dict]]:
         if len(out) >= MAX_OBJECTS:
             break
     return title, out
-
-
-_ITEM = re.compile(r"<item\b([^>]*?)/?>", re.S)
-
-
-def parse_plan(text: str) -> tuple[str, list[dict], str]:
-    """(title, items, the plan's text) from a planning answer."""
-    m = re.search(r"<plan\b([^>]*)>(.*?)(</plan>|$)", text, re.S)
-    if not m:
-        return "", [], ""
-    title = dict(_ATTR.findall(m.group(1))).get("title", "").strip()[:60]
-    items = [dict(_ATTR.findall(a)) for a in _ITEM.findall(m.group(2))]
-    items = [i for i in items if i.get("name")][:MAX_OBJECTS]
-    return title, items, m.group(0)
-
-
-def split_items(items: list[dict]) -> list[list[dict]]:
-    """The plan's items shared out between the builders, big and small mixed so each takes about as long."""
-    n = max(1, min(MAX_BUILDERS, math.ceil(len(items) / PER_BUILDER)))
-    big = sorted(items, key=lambda i: -(_f(i.get("w")) * _f(i.get("d")) * _f(i.get("h"))))
-    return [g for g in (big[k::n] for k in range(n)) if g]
-
-
-def _f(v) -> float:
-    try:
-        x = float(v)
-        return x if math.isfinite(x) else 0.0
-    except (TypeError, ValueError):
-        return 0.0
 
 
 # ------------------------------------------------------------------ digital cousins
@@ -829,10 +896,40 @@ def keep_answer(rec: dict, text: str) -> None:
 
 
 # ------------------------------------------------------------------ the build
+MAX_HELD = 6                  # jammed moving parts one object may have held in place
+
+
+def _hold_jammed(o: dict, xml: str, fixed: bool, err: str) -> tuple[dict, list[str]] | None:
+    """An object whose moving parts still jam after every fix, with those parts held in place
+    (aimade.freeze) one at a time until it passes: ({the object, registered}, the parts held), or
+    None if that doesn't make it pass. Better a cabinet with one door that doesn't open than one
+    whose door is stuck half way through its frame."""
+    held = []
+    for _ in range(MAX_HELD):
+        j = AI.failing_joint(err)
+        if j is None:
+            return None
+        try:
+            xml = AI.freeze(xml, j)
+            size, frame, mass = AI.measure(xml)
+            uid = AI.register(o["name"], xml, fixed, size, frame, mass)
+            AI.shake(uid)
+        except AI.Bad:
+            return None
+        held.append(f"'{j}'")
+        try:
+            AI.inspect(uid)
+        except AI.Bad as e:
+            err = str(e)
+            continue
+        return {**o, "xml": xml, "item": uid, "fixed": fixed, "size": size}, held
+    return None
+
+
 def _looked(b, o: dict, ok: dict) -> dict:
     """An object that passed its physics tests, after the look check (lookcheck.look_object):
     walls are only boxes, so they skip it."""
-    if not LC.LOOK or o["name"].lower().startswith("wall"):
+    if not LC.LOOK or o["name"].lower().startswith("wall") or SP.is_floor(o["name"]):
         return ok
     return LC.look_object(b, o, ok)
 
@@ -879,6 +976,9 @@ class PhotoBuild(SG.Build):
         self.shown = 0
         self.hl = -1
         self.ostate: dict[str, str] = {}   # each object's step: testing, fixing, ready, failed, ok, bad
+        self.warning = ""                  # the scene was made, but the model stopped answering part way
+        self.camera = dict(CAMERA)         # the photo's camera in the room frame (parse_camera)
+        self.offset = (0.0, 0.0)           # where the room frame's origin went down in the playground
 
     def _rows(self) -> list[dict]:
         """Each object the model named, and where it is: making, testing, fixing, ready, failed,
@@ -898,6 +998,10 @@ class PhotoBuild(SG.Build):
                 "elapsed": round(time.time() - self.started, 1),
                 "steps": self.steps, "quiet": round(time.time() - self.last_heard, 1),
                 "rows": self._rows(), "note": self.note[:300], "looks": getattr(self, "looks", [])[-8:], "look_pic": getattr(self, "look_pic", ""),
+                "warning": self.warning,
+                "polishing": bool(getattr(self, "polishing", False)), "usable_s": getattr(self, "usable_s", None),
+                "photo_scores": getattr(self, "photo_scores", []), "landed": getattr(self, "landed_rounds", 0),
+                "rounds": LC.PHOTO_ROUNDS,
                 "items": [{"name": it["name"], "kind": it["kind"], "state": it["state"], "at": bool(it["rect"])}
                           for it in self.items[:self.shown]],
                 "active": self.active()}
@@ -947,7 +1051,8 @@ class PhotoBuild(SG.Build):
         than SYSTEM (the digital cousin's)."""
         on_text = on_text or (self._text if not images else (lambda t: None))
         if SG.fake():
-            ans = LC.fake_look(text) if images else _fake_stream(self, text, on_text)
+            ans = (LC.fake_look(text) if images and not text.startswith("Here is the plan")
+                   else _fake_stream(self, text, on_text))
         else:
             ans = ask_stream(self.model_id, self._content(text) + list(images), self.public, effort, self._think,
                              on_text, lambda: self.stop, system=system)
@@ -967,12 +1072,16 @@ class PhotoBuild(SG.Build):
                 raise ModelError("none of the objects passed the physics check")
             self.phase = "place"
             self.now = ""
+            snapped = snap_to_walls(ready)
+            if snapped:
+                self._think(f"\n\n**Put {snapped} pieces of furniture flush against their walls**")
             s.pause()
             off = self._free_spot([], ready, [])
             if off is None:
                 raise ModelError("there's no free floor space big enough for this scene: remove something first")
+            self.offset = (float(off[0]), float(off[1]))
             self._show_zone([], ready, [], off)
-            order = sorted(ready, key=lambda o: (o["z"], not o["fixed"]))
+            order = sorted(ready, key=lambda o: (not SP.is_floor(o["name"]), o["z"], not o["fixed"]))
             self._outline_made(order, off)
             for k, o in enumerate(order):
                 if self.stop:
@@ -985,27 +1094,187 @@ class PhotoBuild(SG.Build):
                 self._mark(k, "ok" if ok else "bad")
                 self.ostate[o["name"].lower()] = "ok" if ok else "bad"
             self.now = ""
-            if LC.LOOK and self.objects:     # level 2 of the look check: the scene against the photo
-                self.phase = "check"
-                LC.look_scene(self, list(self.objects), [o["item"] for o in ready])
-                if self.stop:
-                    return self._end("stopped")
+            # The scene is usable now: it plays, can be edited and given robots. Level 3 of the look
+            # check (the scene against the photo) goes on in the background and puts each better
+            # round into the scene as it lands (_polish).
+            self.usable_s = round(time.time() - self.started, 1)
+            self.polishing = bool(LC.LOOK and self.objects)
+            self.phase = "done"
+            s.zone = []
+            self._look_from_photo()
+            if was_playing:
+                s.play()
+                was_playing = False
+            if self.polishing:
+                self._polish()
             self._end("done")
         except Exception as e:  # noqa: BLE001
             self.error = str(e) if isinstance(e, ModelError) else f"something went wrong: {e}"
+            if not isinstance(e, ModelError):
+                import traceback
+                traceback.print_exc()
             self._end("error")
         finally:
+            self.polishing = False
             s.zone = []
             if was_playing and self.phase in ("done", "stopped", "error"):
                 s.play()
 
+    def start(self):
+        self.thread = threading.Thread(target=self._run, daemon=True, name="photo-scene")
+        self.thread.start()
+
+    # -------------------------------------------------- the view
+    def view_target(self) -> dict:
+        """The main view looking into the scene from where the photo was taken (the room's open
+        side, not behind a wall): the photo camera's height and pitch, looking along +y, pulled
+        back so the page's view takes in about what the photo does."""
+        cam, (ox, oy) = self.camera, self.offset
+        ys = [p.pos[1] - oy for u in self.objects if (p := self.sim.find(u)) is not None and not SP.is_floor(
+            SG.catalog.item(p.item)["label"])]
+        depth = max(1.5, (sorted(ys)[len(ys) // 2] if ys else 2.5))
+        pitch = math.radians(float(cam["pitch"]))
+        look = depth / max(0.3, math.cos(pitch))          # from the eye to the middle of the room
+        fx_photo = math.radians(float(cam["fov"]))
+        fx_view = 2 * math.atan(math.tan(math.radians(VIEW_FOVY) / 2) * VIEW_ASPECT)
+        dist = look * math.tan(fx_photo / 2) / math.tan(fx_view / 2)
+        at = (ox, oy + look * math.cos(pitch), float(cam["height"]) + look * math.sin(pitch))
+        return {"lookat": [round(v, 4) for v in at], "distance": round(max(1.0, dist), 3), "azimuth": 90.0,
+                "elevation": round(max(-60.0, min(-5.0, float(cam["pitch"]))), 2)}
+
+    def _look_from_photo(self):
+        """The main view to where the photo was taken from; kept with the photo, so a reopened
+        session starts there too."""
+        try:
+            v = self.view_target()
+        except Exception as e:  # noqa: BLE001
+            print("photo scene: no view from the photo's camera:", e)
+            return
+        self.photo_rec["view"] = v
+        self.sim._set_view(v, True)
+
+    def _show_zone(self, stations, furniture, objects, off):
+        super()._show_zone(stations, furniture, objects, off)
+        self._look_from_photo()     # while it builds too: from the open side, not behind a wall
+
+    # -------------------------------------------------- polishing in the background
+    def _polish(self):
+        """Level 3 of the look check once the scene is usable (lookcheck.look_photo): the scene is
+        compared with the photo in rounds on a copy of its objects (a world of its own, never
+        stepped), so the person can use the scene meanwhile. A round that scores at least as well
+        as the best so far is put into the live scene (_land); a worse one is undone in the copy.
+        Ends early when a robot starts work or the scene is taken away; Stop ends it too."""
+        import copy
+        from .sim import PlaygroundSim
+        live = self.sim
+        try:
+            with live.lock:
+                live._sync_placed()
+                mine = set(self.objects)
+                placed = [copy.deepcopy(p) for p in live.placed if p.uid in mine]
+                settings = copy.deepcopy(live.settings)
+            shadow = PlaygroundSim(placed=placed, stations=[], settings=settings)
+            shadow._uid = live._uid + 100000          # new objects' names never meet the live scene's
+        except Exception as e:  # noqa: BLE001
+            print("photo scene: no copy to polish:", e)
+            return
+        self.live = live
+        self.links = {p.uid: p.uid for p in placed}  # the copy's object -> the live scene's
+        self.landed = {p.uid: (tuple(p.pos), float(p.yaw)) for p in placed}
+        self.sim = shadow
+        try:
+            LC.look_photo(self, land=self._land)
+        except Exception as e:  # noqa: BLE001      the scene stands as it is
+            import traceback
+            traceback.print_exc()
+            print("photo scene: polishing stopped:", e)
+        finally:
+            self.sim = live
+            self.objects = [self.links[u] for u in self.objects if u in self.links and live.find(self.links[u])]
+
+    def _robot_working(self) -> bool:
+        sess = self.sess
+        runs = [getattr(sess, "runner", None)] + list((getattr(sess, "runners", None) or {}).values())
+        return any(r is not None and r.active() for r in runs)
+
+    def _land(self):
+        """The copy's scene (the best round so far) put into the live scene: objects the round
+        removed go, ones it moved move (unless the person has moved them since), new ones are added
+        where the copy has them. One rebuild."""
+        import copy
+        live, sh = self.live, self.sim
+        if self._robot_working():
+            self._think("\n\n**Stopped polishing**: a robot started working in the scene")
+            self.stop = True
+            return
+        if not any(live.find(u) for u in self.links.values()):
+            self.stop = True                           # the scene was taken away (undone, removed)
+            return
+        was_playing = not live.paused
+        live.pause()
+        try:
+            with live.lock:
+                live._sync_placed()
+                by = {p.uid: p for p in live.placed}
+                now = {u for u in self.objects if sh.find(u) is not None}
+                drop = set()
+                for u in [u for u in self.links if u not in now]:     # removed in this round
+                    drop.add(self.links.pop(u))
+                    self.landed.pop(u, None)
+                adds, moved = [], 0
+                for u in self.objects:
+                    q = sh.find(u)
+                    if q is None:
+                        continue
+                    if u in self.links:
+                        p = by.get(self.links[u])
+                        was = self.landed.get(u)
+                        if p is None or was is None:
+                            continue
+                        theirs = math.hypot(p.pos[0] - was[0][0], p.pos[1] - was[0][1]) > 0.02
+                        ours = math.hypot(q.pos[0] - was[0][0], q.pos[1] - was[0][1]) > 0.005 or \
+                            abs(q.pos[2] - was[0][2]) > 0.005 or abs(q.yaw - was[1]) > 0.01
+                        if ours and not theirs:
+                            p.pos, p.yaw, p.quat = tuple(q.pos), float(q.yaw), q.quat
+                            moved += 1
+                    else:
+                        n = copy.deepcopy(q)
+                        n.uid = live.new_uid(q.item)
+                        self.links[u] = n.uid
+                        adds.append(n)
+                    self.landed[u] = (tuple(q.pos), float(q.yaw))
+                live.placed = [p for p in live.placed if p.uid not in drop] + adds
+                live.rebuild(sync=False)
+            self.landed_rounds = getattr(self, "landed_rounds", 0) + 1
+            self._think(f"\n\n**Updated your scene**: {len(drop)} removed, {moved} moved, {len(adds)} added")
+            self.photo_rec["view"] = self.view_target_live()
+        finally:
+            if was_playing:
+                live.play()
+
+    def view_target_live(self) -> dict:
+        sim, self.sim = self.sim, self.live
+        try:
+            return self.view_target()
+        finally:
+            self.sim = sim
+
+    def undo(self) -> str | None:
+        if getattr(self, "polishing", False):          # stop polishing first, then take it all away
+            self.stop = True
+            t = getattr(self, "thread", None)
+            if t is not None and t is not threading.current_thread():
+                t.join(timeout=60)
+        return super().undo()
+
     def _exact(self, note: str) -> list[dict]:
-        """Everything made by the model in one answer (or split mode), then each object tested."""
+        """Split mode (the default: _pipeline), or everything made by the model in one answer, then
+        each object tested."""
         if SPLIT:
-            title, objs = self._ask_split(note)
-        else:
-            answer = self._ask("Rebuild the place in this photo as a sim-ready MuJoCo scene." + note, "high")
-            title, objs = parse_scene(answer)
+            return self._pipeline(note)
+        answer = self._ask("Rebuild the place in this photo as a sim-ready MuJoCo scene." + note, "high")
+        title, objs = parse_scene(answer)
+        self.camera = parse_camera(answer)
         if self.stop:
             return []
         self.title = self.title or title
@@ -1029,7 +1298,15 @@ class PhotoBuild(SG.Build):
                     self.counts["made"] += 1
             return got
         with ThreadPoolExecutor(max_workers=FIX_AT_ONCE) as pool:
-            return [g for g in pool.map(make, objs) if g]
+            made = [g for g in pool.map(make, objs) if g]
+        out = []
+        for g in made:                  # a copy is the tested model again, at its own place
+            out.append(g)
+            for c in g.get("copies") or []:
+                out.append({**g, **c, "copies": [], "copy_of": g["name"]})
+                self.ostate[c["name"].lower()] = "ready"
+        self.counts["total"] = max(self.counts["total"], len(out))
+        return out[:MAX_OBJECTS]
 
     def _cousin_text(self, full: str):
         """The match answer while it streams: the names it has written so far."""
@@ -1127,57 +1404,144 @@ class PhotoBuild(SG.Build):
         return {"name": w["name"], "kind": "fixed", "item": uid, "fixed": True, "size": size,
                 "x": w["x"], "y": w["y"], "z": w["z"], "yaw": w["yaw"]}
 
-    def _ask_split(self, note: str) -> tuple[str, list[dict]]:
-        """The plan first, then the builders at the same time; their objects in the plan's order."""
-        plan_text = self._ask("Plan a sim-ready MuJoCo rebuild of the place in this photo." + note + "\n\n" + PLAN,
-                              "high", on_text=lambda t: None)
-        title, items, plan = parse_plan(plan_text)
-        if self.stop or not items:
-            if not self.stop:
-                raise ModelError("the model's plan had no objects in it")
-            return title, []
-        self.title = self.title or title
-        self.expected = len(items)
-        self.named = [i["name"] for i in items]
-        self.phase = "build"
-        groups = split_items(items)
-        texts = [""] * len(groups)
+    def _crops(self, group: list[dict]) -> list[dict]:
+        return SP.crops(self.photo, group, CROP_PX)
+
+    def _pipeline(self, note: str) -> list[dict]:
+        """Split mode as a pipeline. The plan streams in, and builders start on its items while it
+        is still being written: an item once the plan has moved on past the things that stand on
+        it (the plan lists each piece of furniture followed by what's on it). Each object is
+        physics-tested and look-checked as soon as its builder has written it, while the other
+        builders are still at work. Anything the builders left out is asked for once more, one
+        object each. Returns the tested objects and their copies, in the plan's order."""
+        from concurrent.futures import ThreadPoolExecutor, wait
+        lock, plan_lock = threading.Lock(), threading.Lock()
+        builders = ThreadPoolExecutor(max_workers=BUILD_AT_ONCE)
+        testers = ThreadPoolExecutor(max_workers=FIX_AT_ONCE)
+        st = {"items": [], "title": "", "sent": set(), "k": 0}
+        bfuts, tfuts = [], {}
+        texts: dict[int, str] = {}
         errors: list[Exception] = []
 
-        def seen(k):
-            def on_text(t):
+        def test(o):
+            if self.stop:
+                return None
+            key = o["name"].lower()
+            self.ostate[key] = "testing"
+            got = self._make(o)
+            self.ostate[key] = "ready" if got else "failed"
+            with lock:
+                self.counts["tested"] += 1
+                if got:
+                    self.counts["made"] += 1
+            return got
+
+        def take(text):             # what a builder has finished writing goes to be tested
+            for o in parse_scene(text)[1]:
+                with lock:
+                    if o["name"] in tfuts or self.stop:
+                        continue
+                    tfuts[o["name"]] = testers.submit(test, o)
+
+        def build(k, group, plan, items, partial):
+            ask = BUILD.format(plan=plan, n=len(group), names="; ".join(i["name"] for i in group),
+                               title=st["title"].replace('"', "'"), separate=_separate(items, group))
+            if partial:
+                ask += STILL_WRITING
+
+            def seen(t):
                 texts[k] = t
                 self.last_heard = time.time()
-                self.counts["built"] = sum(len(re.findall(r"</object>", x)) for x in texts)
-            return on_text
-
-        def build(k, group):
-            ask = BUILD.format(plan=plan, n=len(group), names="; ".join(i["name"] for i in group),
-                               title=title.replace('"', "'"))
+                self.counts["built"] = sum(len(re.findall(r"</object>", x)) for x in list(texts.values()))
+                take(t)
             try:
-                texts[k] = self._ask(ask, "high", on_text=seen(k))
+                seen(self._ask(ask, "high", on_text=seen, images=self._crops(group)))
             except Exception as e:  # noqa: BLE001
                 errors.append(e)
-        threads = [threading.Thread(target=build, args=(k, g), daemon=True) for k, g in enumerate(groups)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        objs = []
-        for t in texts:
-            objs += parse_scene(t)[1]
-        if not objs and errors:
-            raise errors[0] if isinstance(errors[0], ModelError) else ModelError(str(errors[0]))
-        order = {i["name"]: n for n, i in enumerate(items)}
-        objs.sort(key=lambda o: order.get(o["name"], len(order)))
-        lost = [i["name"] for i in items if i["name"] not in {o["name"] for o in objs}]
-        if lost:
-            self.skipped += lost[:20]           # a builder failed or left them out
-        return title, objs[:MAX_OBJECTS]
 
-    def _make(self, o: dict) -> dict | None:
-        """The object checked and tested (sent back to the model to fix, up to MAX_TRIES)."""
-        inspected = False
+        def send(group, plan, items, partial):
+            with lock:
+                k = st["k"]
+                st["k"] += 1
+                st["sent"].update(i["name"] for i in group)
+            bfuts.append(builders.submit(build, k, group, plan, items, partial))
+
+        def on_plan(text, final=False):
+            self.last_heard = time.time()
+            with plan_lock:
+                title, items, raw = parse_plan(text)
+                if not items or self.stop:
+                    return
+                st["items"], st["title"] = items, st["title"] or title
+                self.title = self.title or title
+                self.plan_items = items
+                self.named = [i["name"] for i in items]
+                self.expected = len(items)
+                if self.phase in ("look", "measure"):
+                    self.phase = "build"
+                last = items[-1]["name"]
+                ready = [i for i in SP.originals(items) if i["name"] not in st["sent"]
+                         and (final or (i["name"] != last and last not in SP.parts_on(items, i["name"])))]
+                plan = raw if final else raw[:raw.rfind("/>") + 2] + "\n..."
+                while ready and (final or len(ready) >= PER_BUILDER):
+                    send(ready[:PER_BUILDER], plan, items, not final)
+                    ready = ready[PER_BUILDER:]
+
+        try:
+            plan_text = self._ask("Plan a sim-ready MuJoCo rebuild of the place in this photo." + note + "\n\n" + PLAN,
+                                  "high", on_text=on_plan)
+            self.camera = parse_camera(plan_text)
+            on_plan(plan_text, final=True)
+            items = st["items"]
+            if self.stop:
+                return []
+            if not items:
+                raise ModelError("the model's plan had no objects in it")
+            self.counts["total"] = len(SP.originals(items))
+            wait(bfuts)
+            lost = [i for i in SP.originals(items) if i["name"] not in tfuts]
+            if lost and not self.stop:          # cut off or left out: once more, one object each
+                self._think(f"\n\n**Asking again for {len(lost)} objects** the builders left out")
+                plan = parse_plan(plan_text)[2]
+                n0 = len(bfuts)
+                for i in lost:
+                    send([i], plan, items, False)
+                wait(bfuts[n0:])
+            self.phase = "test"
+            wait(list(tfuts.values()))
+        finally:
+            builders.shutdown(wait=False, cancel_futures=True)
+            testers.shutdown(wait=False, cancel_futures=True)
+        if self.stop:
+            return []
+        order = {i["name"]: n for n, i in enumerate(items)}
+        made = [f.result() for f in tfuts.values() if not f.cancelled() and f.result()]
+        made.sort(key=lambda o: order.get(o["name"], len(order)))
+        if not made and errors:
+            raise errors[0] if isinstance(errors[0], ModelError) else ModelError(str(errors[0]))
+        out, done = [], set()
+        for g in made:                  # a copy is the tested model again, at its own place
+            out.append(g)
+            done.add(g["name"])
+            for i in items:
+                if i.get("same_as") == g["name"]:
+                    out.append({**g, "name": i["name"][:60], "x": _f(i.get("x")), "y": _f(i.get("y")),
+                                "z": max(0.0, _f(i.get("z"))), "yaw": math.radians(_f(i.get("yaw"))), "copy_of": g["name"]})
+                    self.ostate[i["name"].lower()] = "ready"
+                    done.add(i["name"])
+        lost = [i["name"] for i in items if i["name"] not in done]
+        if lost:
+            self.skipped += [n for n in lost[:20] if n not in self.skipped]   # failed, or left out twice
+            if errors:                          # the model said no part way (a key out of credit...)
+                why = str(errors[-1])
+                self.warning = f"{len(lost)} of {len(items)} objects couldn't be made: {why[:1].lower() + why[1:]}"
+        self.counts["total"] = max(self.counts["total"], len(out))
+        return out[:MAX_OBJECTS]
+
+    def _make(self, o: dict, look: bool = True) -> dict | None:
+        """The object checked and tested (sent back to the model to fix, up to MAX_TRIES);
+        `look`: then the look check of the object on its own (lookcheck.look_object)."""
+        standing = None             # the last version that stood and settled (its parts may not work)
         for k in range(MAX_TRIES):
             try:
                 xml = AI.clean(o["xml"])
@@ -1191,12 +1555,20 @@ class PhotoBuild(SG.Build):
                 ok = {**o, "item": uid, "fixed": fixed, "size": size}
                 try:
                     AI.inspect(uid)        # doors and drawers move, containers hold, nothing falls through
-                    return _looked(self, o, ok)
+                    return _looked(self, o, ok) if look else ok
                 except AI.Bad as e:
-                    if inspected:          # it stands and settles; one fix tried: keep it as it is
+                    # A door or drawer that doesn't work is fixed like anything else; only when the
+                    # last try still fails is the object kept as it is (it stands and settles).
+                    if k == MAX_TRIES - 1 or self.stop:
+                        held = _hold_jammed(o, xml, fixed, str(e))
+                        if held is not None:
+                            got, parts = held
+                            self._think(f"\n\n**Held {', '.join(parts)} of the {o['name'].lower()} in place**: "
+                                        f"still jammed after {MAX_TRIES} tries ({e})")
+                            return _looked(self, o, got) if look else got
                         self._think(f"\n\n**Kept the {o['name'].lower()}** as it is: {e}")
-                        return _looked(self, o, ok)
-                    inspected, err = True, str(e)
+                        return _looked(self, o, ok) if look else ok
+                    standing, err = ok, str(e)
             if k == MAX_TRIES - 1 or self.stop:
                 break
             self.counts["retries"] += 1
@@ -1210,6 +1582,9 @@ class PhotoBuild(SG.Build):
                 continue
             f = fixed_objs[0]
             o = {**o, "xml": f["xml"], "block": f["block"], "kind": f["kind"] or o["kind"]}
+        if standing is not None:    # a fix broke it: the one that stood is kept
+            self._think(f"\n\n**Kept the {o['name'].lower()}** that stood: its fix failed")
+            return _looked(self, o, standing) if look else standing
         self.skipped.append(o["name"])
         return None
 
@@ -1310,9 +1685,15 @@ def _fake_stream(b: PhotoBuild, text: str, on_text=None) -> str:
         return '<scene title="Objects" objects="1">' + "".join(
             o["block"] for o in objs if o["name"] == want) + "</scene>"
     if text.startswith("Plan a sim-ready"):
-        return '<plan title="Small kitchen">' + "".join(
-            f'<item name="{o["name"]}" kind="{o["kind"]}" x="{o["x"]}" y="{o["y"]}" z="{o["z"]}" yaw="0" '
-            f'w="0.5" d="0.5" h="0.5" looks="-" moves="-"/>' for o in objs) + "</plan>"
+        for t in FAKE_THINKING:
+            b._think("\n\n" + t)
+            time.sleep(delay)
+        out = '<plan title="Small kitchen">'
+        for o in objs:              # streamed item by item, as the companies' APIs send it
+            out += (f'<item name="{o["name"]}" kind="{o["kind"]}" x="{o["x"]}" y="{o["y"]}" z="{o["z"]}" yaw="0" '
+                    f'w="0.5" d="0.5" h="0.5" looks="-" moves="-"/>')
+            on_text(out)
+        return out + "</plan>"
     if text.startswith("Here is the plan"):
         want = re.search(r"ONLY these \d+ objects from the plan: (.*)\.\n", text).group(1).split("; ")
         out = '<scene title="Small kitchen" objects="%d">' % len(want) + "".join(

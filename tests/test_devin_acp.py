@@ -23,7 +23,16 @@ for line in sys.stdin:
         sys.stderr.write("got reply\n")
         if "{mode}" == "answer":
             out({{"jsonrpc": "2.0", "id": prompt_id, "result": {{"stopReason": "end_turn"}}}})
-        # "hang": say nothing more until cancelled
+        elif "{mode}".startswith("think"):
+            # a thought that pauses mid-block, as Devin's do (no keepalive while it pauses)
+            out({{"jsonrpc": "2.0", "method": "session/update", "params": {{"sessionId": "s1",
+                 "update": {{"sessionUpdate": "agent_thought_chunk", "content": {{"type": "text", "text": "Hmm"}}}}}}}})
+            if "{mode}" == "think":
+                time.sleep(6)
+                out({{"jsonrpc": "2.0", "method": "_cognition.ai/thinking_complete",
+                     "params": {{"sessionId": "s1", "blockIndex": 0, "durationMs": 6000}}}})
+                out({{"jsonrpc": "2.0", "id": prompt_id, "result": {{"stopReason": "end_turn"}}}})
+        # "hang" / "thinkhang": say nothing more until cancelled
     elif m.get("method") == "session/cancel":
         out({{"jsonrpc": "2.0", "id": prompt_id, "result": {{"stopReason": "cancelled"}}}})
 '''
@@ -55,6 +64,20 @@ def test_silent_devin_is_cancelled_and_fails(tmp_path):
     code, events, _ = _run(tmp_path, "hang", "--idle-timeout", "3")
     assert code == 1
     assert any("sent nothing over ACP" in e.get("text", "") for e in events)
+    assert events[-1]["stop_reason"] == "cancelled"
+
+
+def test_long_pause_mid_thought_is_waited_on(tmp_path):
+    code, events, _ = _run(tmp_path, "think", "--idle-timeout", "3", "--thinking-timeout", "30")
+    assert code == 0
+    assert {"type": "_devin_acp", "kind": "thinks", "text": "Hmm"} in events
+    assert events[-1]["stop_reason"] == "end_turn"
+
+
+def test_thought_that_never_ends_is_cancelled_at_thinking_timeout(tmp_path):
+    code, events, _ = _run(tmp_path, "thinkhang", "--idle-timeout", "2", "--thinking-timeout", "5")
+    assert code == 1
+    assert any("for 5 s mid-thought" in e.get("text", "") for e in events)
     assert events[-1]["stop_reason"] == "cancelled"
 
 
@@ -184,3 +207,15 @@ def test_antigravity_behind_the_model_proxy_keeps_its_url(tmp_path):
 def test_antigravity_without_a_key_stops(tmp_path):
     code, events = _run_agy(tmp_path, {})
     assert code == 1 and "Gemini API key" in events[0]["text"]
+
+
+def test_devin_may_run_any_command_like_claude(tmp_path):
+    """Devin's workspace config allows every shell command (the "exec" tool-name rule), as Claude
+    Code's --allowedTools allows Bash, so neither has a shorter command list than the other."""
+    from wetlabsim import run_agent as RA
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    RA.build_command("devin", "Move the cube.", "swe-2-high", ws, tmp_path, "")
+    allow = json.loads((ws / ".devin" / "config.json").read_text())["permissions"]["allow"]
+    assert "exec" in allow and "mcp__wetlab__*" in allow
+    assert not [r for r in allow if r.startswith("Exec(")]

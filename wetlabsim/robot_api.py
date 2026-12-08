@@ -21,12 +21,14 @@ import time
 SIDE = r"(/(left|right))?"
 # A humanoid (the G1) also moves its whole body (/move, /pose, /stand), sets its hands' joints
 # (/hand) and has a head lidar (/lidar.npz). A wheeled humanoid (the RB-Y1) drives its base
-# (/drive) and moves its torso (/torso) and head (/head).
-GET_PATHS = re.compile(r"^" + SIDE + r"/(state|info|lidar\.npz|camera/(head|overhead|front|right|wrist|low|left_wrist|right_wrist)"
+# (/drive) and moves its torso (/torso) and head (/head). A robot dog walks (/walk, /stand) and has
+# a front camera (and the M20 a rear one). A one-arm Playground robot also has fixed "front" and
+# "right" cameras.
+GET_PATHS = re.compile(r"^" + SIDE + r"/(state|info|lidar\.npz|camera/(head|overhead|wrist|low|left_wrist|right_wrist|front|rear|right)"
                        r"\.(png|jpg|rgbd\.npz|depth\.npy))$")
 POST_PATHS = {"/move_l", "/move_j", "/move_j_pose", "/stop", "/unlock_protective_stop",
               "/zero_ft_sensor", "/gripper", "/hand", "/move", "/pose", "/stand",
-              "/drive", "/torso", "/head"}
+              "/drive", "/torso", "/head", "/walk"}
 POST_RE = re.compile(r"^" + SIDE + r"(" + "|".join(re.escape(x) for x in POST_PATHS) + r")$")
 # The robot's commands: on the app's listener these are refused once a robot API is running.
 ROBOT_COMMANDS = POST_PATHS

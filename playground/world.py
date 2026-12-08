@@ -47,6 +47,8 @@ HUMANOID_GAP = 0.15
 # A wheeled humanoid (the RB-Y1) stands on the floor too: its base's centre this far back from the
 # table's near edge (m), the front of its base (30 cm ahead of the centre) 6 cm clear of the edge.
 MOBILE_GAP = 0.36
+# A robot dog stands on the floor too: its body's centre this far back from the table's near edge (m).
+DOG_GAP = 0.6
 STATION_TABLE = "table_packing"
 # A big floor-standing arm stands on the floor too, facing its table (or pallet, or car) from
 # further back. Per robot: its base's centre to the table's near edge (m), the room its base and
@@ -340,7 +342,7 @@ class Station:
         table, not on it."""
         from wetlabsim import scene as WS
         P = WS.ROBOTS[self.robot]
-        return bool(P.get("humanoid") or P.get("mobile") or P.get("floor"))
+        return bool(P.get("humanoid") or P.get("mobile") or P.get("floor") or P.get("legged"))
 
     @property
     def floor_arm(self) -> dict | None:
@@ -353,6 +355,8 @@ class Station:
         from wetlabsim import scene as WS
         if self.floor_arm:
             return self.floor_arm["gap"]
+        if WS.ROBOTS[self.robot].get("legged"):
+            return DOG_GAP
         return MOBILE_GAP if WS.ROBOTS[self.robot].get("mobile") else HUMANOID_GAP
 
     @property
@@ -1071,6 +1075,13 @@ def _add_mjcf(world: mujoco.MjSpec, p: Placed, meta: dict, fixed: bool = False):
     source does."""
     if meta.get("mjcf_xml"):        # an AI-made object (playground/aimade.py): its checked model
         child = mujoco.MjSpec.from_string(meta["mjcf_xml"])
+        # Its contacts as stiff as the library's props and furniture (solref 0.005 s, MuJoCo's advice
+        # for rigid objects): at MuJoCo's default 0.02 s a fork dropped 40 cm sinks 2-3 cm into a
+        # tabletop and comes out under it. A solref the model gave itself is kept.
+        ref = list((FURNITURE if fixed else PROP)["solref"])
+        for g in child.geoms:
+            if abs(g.solref[0] - 0.02) < 1e-9 and abs(g.solref[1] - 1.0) < 1e-9:
+                g.solref = ref
     else:
         child = mujoco.MjSpec.from_file(str(catalog.ASSETS / p.item / meta["mjcf"]))
     if meta.get("hide_collision"):
@@ -1251,8 +1262,9 @@ def add_station(world: mujoco.MjSpec, st: Station, cache: set):
         cx, above = overhead_pose(st)
         _camera(world, st.prefix + "overhead", st.to_world(cx, ry, top + above),
                 st.to_world(cx if st.floor_arm or st.bare else 0.0, ry, top), OVERHEAD_FOVY, up=(-c, -s_, 0))
-        (fx, fy, fz), (tx, ty, tz) = front_pose(st, top)
-        _camera(world, st.prefix + "front", st.to_world(fx, fy, fz), st.to_world(tx, ty, tz), FRONT_FOVY)
+        if not S.ROBOTS[st.robot].get("legged"):   # a robot dog has its own "front" camera
+            (fx, fy, fz), (tx, ty, tz) = front_pose(st, top)
+            _camera(world, st.prefix + "front", st.to_world(fx, fy, fz), st.to_world(tx, ty, tz), FRONT_FOVY)
         if st.robot in TWO_SIDE_CAMS:
             (fx, fy, fz), (tx, ty, tz) = front_pose(st, top, right=True)
             _camera(world, st.prefix + "right", st.to_world(fx, fy, fz), st.to_world(tx, ty, tz), FRONT_FOVY)

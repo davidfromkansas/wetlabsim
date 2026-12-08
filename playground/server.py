@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import pathlib
 import re
@@ -163,6 +164,17 @@ MODELS = [
      "provider": "cognition"},
     {"id": "adaptive", "label": "Adaptive", "via": "Devin", "agent": "devin", "model": "adaptive",
      "provider": "cognition",
+     "needs": "Devin Pro"},
+    # Devin Fusion: a frontier "lead" model plans and checks the work, a cheaper "sidekick" does
+    # it (docs.devin.ai/cli/fusion). Ids as Devin's own ACP session/new lists them; paid plans only.
+    {"id": "fusion-opus-5-5", "label": "Fusion: Opus 5.5 + SWE-2", "via": "Devin", "agent": "devin",
+     "model": "fusion-claude-opus-5-5-medium-sidekick-swe-2-medium", "provider": "cognition",
+     "needs": "Devin Pro"},
+    {"id": "fusion-fable-5-2", "label": "Fusion: Fable 5.2 + SWE-2.1", "via": "Devin", "agent": "devin",
+     "model": "fusion-claude-fable-5-2-medium-sidekick-swe-2-1-medium", "provider": "cognition",
+     "needs": "Devin Pro"},
+    {"id": "fusion-gpt-6-2-sol", "label": "Fusion: GPT-6.2 Sol + SWE-2 High", "via": "Devin", "agent": "devin",
+     "model": "fusion-gpt-6-2-sol-high-sidekick-swe-2-high", "provider": "cognition",
      "needs": "Devin Pro"},
     # TypeSafe's decision model: no code, one move per answer (wetlabsim/jev_agent.py). Pinned to a
     # version so runs stay comparable when "jev-latest" moves on.
@@ -605,7 +617,7 @@ class Session:
     def station_runner(self, uid: str) -> Runner:
         r = self.runners.get(uid)
         st = self.sim.station(uid)
-        docs = "standard" if st is None or st.robot in ("franka", "aloha", "fr3_duo", "g1", "piper", "n220", "crx30ia", "rby1") \
+        docs = "standard" if st is None or st.robot in ("franka", "aloha", "fr3_duo", "g1", "piper", "n220", "crx30ia", "rby1", "lite3", "m20") \
             or st.robot in _MA.ARMS else "assisted"
         if r is None or r.docs != docs and not r.active():
             r = self.runners[uid] = Runner(f"{self.base_url}/s/{self.id}/st/{uid}", self.runs, docs)
@@ -945,6 +957,16 @@ def open_saved(db_id: str) -> Session | None:
     return _from_row(row) if row else None
 
 
+def _view_ok(v) -> bool:
+    """A saved main-view camera (a photo scene's view from the photo's camera) that can be used."""
+    try:
+        return (len(v["lookat"]) == 3 and all(math.isfinite(float(x)) for x in v["lookat"])
+                and 0.1 < float(v["distance"]) < 100 and math.isfinite(float(v["azimuth"]))
+                and -90 <= float(v["elevation"]) <= 90)
+    except (TypeError, KeyError, ValueError):
+        return False
+
+
 def _from_row(row: dict) -> Session:
     sess = new_session(ACCOUNT_OWNER, row["session_name"], layout=row["scene_layout"] or {}, db_id=row["session_id"])
     sess.unsent = row["unsent_tasks"] or {}
@@ -1107,13 +1129,18 @@ def new_session(owner: str, name: str | None = None, layout: dict | None = None,
         if layout and layout.get("paused"):
             sim.pause()                    # the world comes back the way it was left
         sim.start()
-        sim.frame_lab(glide=False)
+        view = next((r["view"] for r in reversed((layout or {}).get("photos") or [])
+                     if isinstance(r, dict) and _view_ok(r.get("view"))), None)
+        if view:                           # a scene from a photo: looking in from where the photo was taken
+            sim._set_view(view, False)
+        else:
+            sim.frame_lab(glide=False)
     except Exception:
         with SESSIONS_LOCK:
             SESSIONS.pop(sid, None)
         raise
     sess = Session(sid, name[:60], owner, sim, PGHandler.base_url, PGHandler.runs_dir)
-    sess.photos = [{k: r.get(k) for k in ("id", "made", "file", "blob", "build")}      # scenes made from photos
+    sess.photos = [{k: r.get(k) for k in ("id", "made", "file", "blob", "build", "view")}  # scenes made from photos
                    for r in ((layout or {}).get("photos") or [])[-50:] if isinstance(r, dict)]
     if SAVE.enabled():
         import uuid
@@ -1228,7 +1255,20 @@ def _all_runners():
 def _building() -> bool:
     """A scene being built in any session counts as use, so the container doesn't close under it."""
     return any(getattr(getattr(x, "scenegen", None), "active", lambda: False)()
+               or getattr(getattr(x, "scenegen", None), "polishing", False)      # a photo's scene, polished
                for x in list(SESSIONS.values()) if x is not None)
+
+
+def _scene_building(cur) -> bool:
+    """A scene is being built (so another can't start). A photo's scene still being polished in
+    the background stops polishing instead: what it has put in so far stays."""
+    if cur is None:
+        return False
+    if cur.status()["active"]:
+        return True
+    if getattr(cur, "polishing", False):
+        cur.stop = True
+    return False
 
 
 def _start_queued():
@@ -1725,13 +1765,13 @@ class PGHandler(Handler):
             return self._json({"ok": not err, "error": err or ""})
         if s.scene_mode != "free":
             return self._json({"ok": False, "error": "scenes are built in free play"})
-        if what == "photo":            # a scene from a photo (photoscene.py): a digital cousin (or all AI-made), no robot
+        if what == "photo":            # a scene from a photo (photoscene.py): every object AI-made, no robot
             model = str(b.get("model") or "")
             if model not in {m["id"] for m in SG.models(PUBLIC)}:
                 return self._json({"ok": False, "error": "Connect an Anthropic or OpenAI account in Settings to build a scene."})
             if self._busy():
                 return self._json({"ok": False, "error": "A robot is working on a task. Stop it first to build a scene."})
-            if cur is not None and cur.status()["active"]:
+            if _scene_building(cur):
                 return self._json({"ok": False, "error": "a scene is already being built"})
             try:
                 photo, _ = PS.jpeg_from_data_url(str(b.get("photo") or ""))
@@ -1739,8 +1779,7 @@ class PGHandler(Handler):
                 return self._json({"ok": False, "error": str(e)[:1].upper() + str(e)[1:] + "."})
             rec = PS.keep_photo(os.urandom(4).hex(), photo, PGHandler.runs_dir)
             self.sess.photos = (getattr(self.sess, "photos", None) or []) + [rec]
-            build = PS.PhotoBuild(s, self.sess, photo, str(b.get("note") or "").strip()[:1000], model, PUBLIC, rec,
-                                  cousin=not b.get("exact"))
+            build = PS.PhotoBuild(s, self.sess, photo, str(b.get("note") or "").strip()[:1000], model, PUBLIC, rec)
             rec["build"] = build.id
             self.sess.scenegen = build
             build.start()
@@ -1751,7 +1790,7 @@ class PGHandler(Handler):
                 return self._json({"ok": False, "error": "no such scene"})
             if self._busy():
                 return self._json({"ok": False, "error": "A robot is working on a task. Stop it first to add a scene."})
-            if cur is not None and cur.status()["active"]:
+            if _scene_building(cur):
                 return self._json({"ok": False, "error": "a scene is already being built"})
             build = SG.Build(s, self.sess, "", SG.preset_pick(name), "", PUBLIC, preset=name)
             self.sess.scenegen = build
@@ -1771,7 +1810,7 @@ class PGHandler(Handler):
         if what == "go":               # straight from the words to the scene: the model picks, then it builds
             if self._busy():
                 return self._json({"ok": False, "error": "A robot is working on a task. Stop it first to build a scene."})
-            if cur is not None and cur.status()["active"]:
+            if _scene_building(cur):
                 return self._json({"ok": False, "error": "a scene is already being built"})
             SG.remember_prompt(prompt, PUBLIC)
             build = SG.Build(s, self.sess, prompt, None, model, PUBLIC)
@@ -1781,7 +1820,7 @@ class PGHandler(Handler):
         if what == "build":
             if self._busy():
                 return self._json({"ok": False, "error": "A robot is working on a task. Stop it first to build a scene."})
-            if cur is not None and cur.status()["active"]:
+            if _scene_building(cur):
                 return self._json({"ok": False, "error": "a scene is already being built"})
             pick = SG.clean_pick(b.get("pick") or {})
             if not pick["robots"]:

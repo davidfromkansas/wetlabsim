@@ -139,6 +139,20 @@ body.filing #chatpane,body.filing #right .freeonly{display:none!important}
 #feed .who img{width:16px;height:16px}#feed .who strong{color:var(--ink);font-weight:600}#feed .who span{color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
 #feed .it p{margin:0;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 #feed .it p.think{color:var(--muted);font-style:italic;font-size:13px}
+/* the AI's Markdown (mdHtml): formatted like a chat app, compact for the side panel */
+#feed .md{line-height:1.55;overflow-wrap:anywhere;min-width:0}
+#feed .it .md>*,#feed .it .md blockquote>*{margin:0;white-space:normal}#feed .it .md>*+*,#feed .it .md blockquote>*+*{margin-top:8px}
+#feed .md .mdh{font-weight:600;color:var(--ink)}#feed .md .mdh.h1,#feed .md .mdh.h2{font-size:15.5px}#feed .md .mdh.h3{font-size:14.5px}
+#feed .it .md>.mdh:not(:first-child){margin-top:14px}
+#feed .md ul,#feed .md ol{padding-left:20px;margin:0}#feed .md li+li{margin-top:3px}#feed .md li>ul,#feed .md li>ol{margin-top:3px}
+#feed .md code{font:12.5px 'JetBrains Mono',monospace;background:var(--soft);border-radius:4px;padding:1px 4px}
+#feed .it .md pre{white-space:pre;background:var(--soft);border-radius:8px;padding:8px 10px;overflow:auto;max-height:240px}#feed .md pre code{background:none;padding:0;white-space:pre}
+#feed .md a{color:var(--blue);text-decoration:none}#feed .md a:hover{text-decoration:underline}
+#feed .md a.mdfile{font:12.5px 'JetBrains Mono',monospace;background:var(--blueBg);border-radius:4px;padding:1px 4px}
+#feed .md blockquote{margin:0;padding-left:10px;border-left:3px solid var(--line);color:var(--muted)}
+#feed .md hr{border:0;border-top:1px solid var(--line)}
+#feed .md .mdtbl{overflow-x:auto}#feed .md table{border-collapse:collapse;font-size:13px}#feed .md th,#feed .md td{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}#feed .md th{background:var(--soft);font-weight:600}
+#feed .md.think{color:var(--muted);font-style:italic;font-size:13px}#feed .md.think .mdh{color:var(--muted);font-size:13px}
 #feed .lite{font-size:13px;color:#374151}
 #feed .lite .row{display:flex;gap:6px;align-items:baseline;min-width:0}
 #feed .lite .row b{font-weight:600;flex:none}#feed .lite code{font:12.5px 'JetBrains Mono',monospace;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2448,9 +2462,92 @@ $('tabFiles').onclick = () => { setSideTab('files'); pollFiles(); };
 $('tabData').onclick = () => { setSideTab('data'); pollData(); };
 $('tabResults').onclick = () => { setSideTab('results'); if (window.pollResults) window.pollResults(true); };
 function esc(s) { return String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c])); }
-// A thought, with its **headings** in bold (ChatGPT's thinking comes as short headings like
-// "**Checking wrist angle**"; Claude's and Gemini's can have them too).
-function thinkHtml(s) { return esc(String(s).trim()).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\n+/g, '<br>'); }
+// The AI's messages and thoughts are Markdown (Claude, Gemini, ChatGPT, Devin all write it):
+// shown formatted, never as raw HTML. Covers what the models use: headings, bold/italic,
+// `code`, code blocks, lists (nested too), quotes, tables, rules and links. Links to the AI's
+// own files (file:///workspace/x.py, or a bare x.py) show as the file name and open it like
+// the Files tab does; web links open in a new tab; anything else is plain text.
+function mdLink(text, url) {
+  if (/^https?:\/\//i.test(url)) return `<a href="${esc(url).replace(/"/g, '&quot;')}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  if (/^[a-z][\w+.-]*:/i.test(url) && !/^file:/i.test(url)) return text;
+  let p = decodeURIComponent(url.replace(/^file:\/\//i, '').replace(/[#?].*$/, ''));
+  const w = p.lastIndexOf('/workspace/');
+  if (w >= 0) p = p.slice(w + 11);
+  else if (p.startsWith('/')) {    // another absolute path (a local run's temp folder): match a known file
+    const known = [], walk = (xs) => (xs || []).forEach(f => f.dir ? walk(f.children) : known.push(f.path));
+    try { walk(S.filesJSON ? JSON.parse(S.filesJSON).files : []); } catch (e) {}
+    p = known.filter(k => p.endsWith('/' + k)).sort((a, b) => b.length - a.length)[0] || p.split('/').pop();
+  }
+  p = p.replace(/^\.\//, '');
+  if (!p || p.startsWith('../')) return text;
+  return `<a class="mdfile" href="${stBase()}/run/file?path=${encodeURIComponent(p)}" target="_blank" rel="noopener" title="${esc(p).replace(/"/g, '&quot;')}">${text}</a>`;
+}
+function mdInline(s) {
+  const keep = [];   // code spans and links, set aside so ** and _ inside them stay as typed
+  const put = (h) => `\u0000${keep.push(h) - 1}\u0000`;
+  s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (_, b, c) => put(`<code>${esc(c.trim() || c)}</code>`));
+  s = s.replace(/\[([^\]\n]+)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g, (_, t, u) => put(mdLink(mdEmph(esc(t)), u)));
+  s = s.replace(/<(https?:\/\/[^\s>]+)>/g, (_, u) => put(mdLink(esc(u), u)));
+  return mdEmph(esc(s)).replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]);
+}
+function mdEmph(s) {
+  return s.replace(/\*\*\*(?=\S)([^*\n]+?)\*\*\*/g, '<b><i>$1</i></b>')
+    .replace(/\*\*(?=\S)(.+?\S)\*\*/g, '<b>$1</b>').replace(/\*\*(\S)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^\w])__(?=\S)(.+?\S)__(?!\w)/g, '$1<b>$2</b>')
+    .replace(/(^|[^*\w])\*(?=[^\s*])([^*\n]*?[^\s*])?\*(?![*\w])/g, (m, a, b) => b === undefined ? m : `${a}<i>${b}</i>`)
+    .replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, '$1<i>$2</i>')
+    .replace(/~~(?=\S)(.+?\S)~~/g, '<s>$1</s>');
+}
+function mdHtml(src) {
+  const L = String(src || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n'), out = [];
+  let para = [], lists = [];   // lists: open lists, innermost last: {tag, ind, items: [html]}
+  const flushP = () => { if (para.length) out.push(`<p>${para.map(mdInline).join('<br>')}</p>`); para = []; };
+  const closeList = () => { const l = lists.pop(); const h = `<${l.tag}${l.start > 1 ? ` start="${l.start}"` : ''}>${l.items.map(x => `<li>${x}</li>`).join('')}</${l.tag}>`;
+    if (lists.length) { const p = lists[lists.length - 1]; p.items[p.items.length - 1] += h; } else out.push(h); };
+  const flushL = () => { while (lists.length) closeList(); };
+  const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map(c => c.trim());
+  for (let i = 0; i < L.length; i++) {
+    const l = L[i]; let m;
+    if ((m = /^\s*(`{3,}|~{3,})/.exec(l))) {          // code block
+      flushP(); flushL();
+      const body = []; while (++i < L.length && !L[i].trim().startsWith(m[1])) body.push(L[i]);
+      out.push(`<pre><code>${esc(body.join('\n'))}</code></pre>`); continue;
+    }
+    if (!l.trim()) { flushP(); if (lists.length && !/^\s*([-*+]|\d+[.)])\s|^\s{2,}\S/.test(L[i + 1] || '')) flushL(); continue; }
+    if ((m = /^\s{0,3}(#{1,6})\s+(.*?)(\s+#+)?\s*$/.exec(l))) { flushP(); flushL(); out.push(`<div class="mdh h${m[1].length}">${mdInline(m[2])}</div>`); continue; }
+    if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(l) && !para.length) { flushL(); out.push('<hr>'); continue; }
+    if (l.includes('|') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$|^\s*\|\s*:?-+:?\s*\|\s*$/.test(L[i + 1] || '') && L[i + 1].includes('-')) {   // table
+      flushP(); flushL();
+      const head = cells(l), rows = []; i++;
+      while (i + 1 < L.length && L[i + 1].includes('|') && L[i + 1].trim()) rows.push(cells(L[++i]));
+      out.push(`<div class="mdtbl"><table><thead><tr>${head.map(c => `<th>${mdInline(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${head.map((_, j) => `<td>${mdInline(r[j] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      continue;
+    }
+    if ((m = /^\s*>\s?(.*)$/.exec(l))) {               // quote
+      flushP(); flushL();
+      const q = [m[1]]; while (i + 1 < L.length && (m = /^\s*>\s?(.*)$/.exec(L[i + 1]))) { q.push(m[1]); i++; }
+      out.push(`<blockquote>${mdHtml(q.join('\n'))}</blockquote>`); continue;
+    }
+    if ((m = /^(\s*)([-*+]|(\d+)[.)])\s+(.*)$/.exec(l))) {   // list item
+      flushP();
+      const ind = m[1].length, tag = m[3] ? 'ol' : 'ul';
+      let txt = m[4], task = /^\[([ xX])\]\s+(.*)$/.exec(txt);
+      const item = task ? `<span class="mdbox">${task[1] === ' ' ? '☐' : '☑'}</span> ${mdInline(task[2])}` : mdInline(txt);
+      while (lists.length && ind < lists[lists.length - 1].ind) closeList();
+      let top = lists[lists.length - 1];
+      if (top && ind === top.ind && top.tag !== tag) { closeList(); top = lists[lists.length - 1]; }
+      if (!top || ind > top.ind) { lists.push({tag, ind, start: +m[3] || 1, items: [item]}); }
+      else top.items.push(item);
+      continue;
+    }
+    if (lists.length && /^\s+\S/.test(l)) {             // a list item's next line
+      const top = lists[lists.length - 1]; top.items[top.items.length - 1] += '<br>' + mdInline(l.trim()); continue;
+    }
+    flushL(); para.push(l.trim());
+  }
+  flushP(); flushL();
+  return out.join('');
+}
 // The chat: the same rendering as the robot cell's viewer (wetlabsim/viewer.html), rebuilt
 // from the whole trace whenever it grows. It follows new items while you're at the bottom;
 // scroll up and it stops, with a button to jump back to the latest.
@@ -2510,8 +2607,8 @@ function renderFeed() {
     const turn = prevT === null || st.t - prevT > 30 || ((st.kind === 'says' || st.kind === 'thinks') && !['says', 'thinks'].includes(prevKind));
     const head = turn ? `<div class="who">${logo ? `<img src="${logo}" alt="">` : ''}<strong>${who}</strong><span>${mmss(st.t - start)}</span></div>` : '';
     let body = '';
-    if (st.kind === 'says') body = `<p>${esc(st.text)}</p>`;
-    else if (st.kind === 'thinks') body = `<p class="think">${thinkHtml(st.text)}</p>`;
+    if (st.kind === 'says') body = `<div class="md">${mdHtml(st.text)}</div>`;
+    else if (st.kind === 'thinks') body = `<div class="md think">${mdHtml(st.text)}</div>`;
     else if (st.kind === 'decides') body = jevCard(st.text, start, stBase());
     else if (st.kind === 'runs') {
       const err = outText && /Error|Traceback|refused|protective stop/i.test(outText);
@@ -2852,13 +2949,14 @@ document.addEventListener('visibilitychange', () => {
   openCams();
 });
 // The selected station's cameras (what its AI sees), small in the lower left: a one-arm robot's
-// overhead, wrist and front (not in a LIBERO room), the four of a two-arm ALOHA, the head and
-// two wrists of an FR3 Duo.
-const CAM_NAMES = {head: 'Head', overhead: 'Overhead', front: 'Front', right: 'Right', wrist: 'Wrist', low: 'Low', left_wrist: 'Left wrist', right_wrist: 'Right wrist'};
+// overhead, wrist, front and (some robots) right (not in a LIBERO room), the four of a two-arm
+// ALOHA, the head and two wrists of an FR3 Duo, a robot dog's own.
+const CAM_NAMES = {head: 'Head', overhead: 'Overhead', front: 'Front', right: 'Right', rear: 'Rear', wrist: 'Wrist', low: 'Low', left_wrist: 'Left wrist', right_wrist: 'Right wrist'};
 const EXP_ICON = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#111827" stroke-width="1.5" stroke-linecap="round"><path d="M7 1 H11 V5 M5 11 H1 V7 M11 1 L7 5 M1 11 L5 7"/></svg>';
 function stationCams() {
   const r = S.scene && S.scene.mode === 'free' ? curStation().robot : '';
-  return r === 'aloha' ? ['overhead', 'low', 'left_wrist', 'right_wrist']
+  return r === 'lite3' ? ['front'] : r === 'm20' ? ['front', 'rear']      // the robot dogs
+    : r === 'aloha' ? ['overhead', 'low', 'left_wrist', 'right_wrist']
     : r === 'fr3_duo' || r === 'g1' || r === 'rby1' ? ['head', 'left_wrist', 'right_wrist']
     : ['overhead', 'wrist', ...(curStation().side_cams || (curStation().front_cam ? ['front'] : []))];
 }
@@ -3178,7 +3276,7 @@ async function pollData() {
   const key = stBase();
   try {
     const st = await (await fetch(key + '/state', {headers: {'X-Browser-Id': BID}})).json();
-    if (key !== stBase() || !(st.joint_positions || st.left)) return;
+    if (key !== stBase() || !(st.joint_positions || st.left || st.body)) return;
     S.data = {key, st}; S.dataAt = Date.now();
     if (S.scene && !S.scene.paused) S.liveAt = Date.now();
   } catch (e) {}
@@ -3203,6 +3301,19 @@ function renderData() {
   const stop = d.mode === 'protective_stop';
   $('dSafety').className = 'badge' + (stop ? ' stop' : ''); $('dSafety').textContent = stop ? 'Safety stop' : 'No safety stop';
   $('dSafety').title = stop ? (d.protective_stop_reason || '') : '';
+  if (d.body && d.body.velocity_command) {      // a robot dog: its joints, IMU and walking command
+    const b = d.body, deg = (x) => (x * 180 / Math.PI).toFixed(1) + '°';
+    $('dJoints').innerHTML = b.joint_positions.map((q, i) => `<tr><td>${esc(b.joint_names[i] || 'Joint ' + (i + 1))}</td><td>${f3(q)}</td><td>${f2((b.joint_velocities || [])[i] || 0)}</td></tr>`).join('');
+    const [ro, pi, ya] = (b.imu || {}).roll_pitch_yaw || [0, 0, 0], c = b.velocity_command;
+    const rows = [['Body roll, pitch, yaw', [ro, pi, ya].map(deg).join(', ')],
+                  ['Walking', b.walking ? 'Yes' : 'No'],
+                  ['Walk command (forward, left, turn)', `${f2(c[0])} m/s, ${f2(c[1])} m/s, ${f2(c[2])} rad/s`],
+                  ['Fallen over', b.fallen ? 'Yes' : 'No'],
+                  ['Robot clock', (d.time || 0).toFixed(3) + ' s']];
+    if (stop) rows.unshift(['Stop reason', d.protective_stop_reason || '']);
+    $('dTel').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+    return;
+  }
   // A two-arm robot (ALOHA) reports each arm under "left" and "right".
   const arms = d.left ? [['Left ', d.left], ['Right ', d.right]] : [['', d]];
   $('dJoints').innerHTML = arms.map(([n, a]) => a.joint_positions.map((q, i) => `<tr><td>${n}${n ? 'j' : 'J'}oint ${i + 1}</td><td>${f3(q)}</td><td>${f2((a.joint_velocities || [])[i] || 0)}</td></tr>`).join('')).join('');

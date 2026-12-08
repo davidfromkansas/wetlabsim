@@ -413,6 +413,15 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/move_j_pose":
                 mo = s.move_j_ik(b["pose"], b.get("speed", 1.0))
                 return self._json(self._wait(mo, wait, timeout))
+            if p == "/walk" or (p == "/stand" and hasattr(s, "walk")):     # a robot dog
+                if not hasattr(s, "walk"):
+                    raise RobotError("walk is for a robot dog: this robot " + (
+                        "walks with move()" if hasattr(s, "pose") else "doesn't walk"))
+                if p == "/stand":
+                    s.stand()
+                    return self._json({"ok": True})
+                mo = s.walk(b.get("vx", 0.0), b.get("vy", 0.0), b.get("yaw_rate", 0.0), b.get("seconds", 1.0))
+                return self._json(self._wait(mo, wait, max(timeout, float(b.get("seconds", 1.0)) + 5)))
             if p in ("/move", "/pose", "/stand"):     # a humanoid's whole body
                 if not hasattr(s, "pose"):
                     if isinstance(getattr(s, "arm", s), HandArm):
