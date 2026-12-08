@@ -330,6 +330,7 @@ class RunMeta:
         self.cost_usd: float | None = None
         self._claude_msgs: dict[str, tuple] = {}
         self._final_cost = False
+        self._codex_live = False
 
     def feed(self, e: dict) -> bool:
         """Update from one transcript event. Returns True if anything changed."""
@@ -364,8 +365,19 @@ class RunMeta:
                 self.cost_usd = float(e["total_cost_usd"])
                 self._final_cost = True
             return True
-        if typ == "turn.completed":  # Codex
+        if typ == "_codex_usage":    # Codex's running total so far (codex_usage.py)
+            self._codex_live = True
+            self.input_tokens = max(self.input_tokens, e.get("input_tokens") or 0)
+            self.cached_tokens = max(self.cached_tokens, e.get("cached_tokens") or 0)
+            self.output_tokens = max(self.output_tokens, e.get("output_tokens") or 0)
+            return True
+        if typ == "turn.completed":  # Codex: the turn's totals
             u = e.get("usage") or {}
+            if self._codex_live:     # the same totals as the running ones: keep the larger
+                self.input_tokens = max(self.input_tokens, u.get("input_tokens") or 0)
+                self.cached_tokens = max(self.cached_tokens, u.get("cached_input_tokens") or 0)
+                self.output_tokens = max(self.output_tokens, u.get("output_tokens") or 0)
+                return True
             self.input_tokens += u.get("input_tokens") or 0
             self.cached_tokens += u.get("cached_input_tokens") or 0
             self.output_tokens += (u.get("output_tokens") or 0)
