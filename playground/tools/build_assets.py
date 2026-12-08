@@ -117,7 +117,8 @@ def main(argv=None):
             repo, _, folder = it["hf"].rpartition(":")
             src = fetch(folder, pathlib.Path(a.cache) / (repo or "nvidia") if a.by_repo else pathlib.Path(a.cache), repo or "nvidia")
             m = convert(src, catalog.ASSETS / id_, hollow=it["hollow"], fine=id_ in catalog.FINE_PIECES,
-                        per_collider=id_ in catalog.PER_COLLIDER, max_tris=catalog.MAX_TRIS.get(id_, 60000))
+                        per_collider=id_ in catalog.PER_COLLIDER, split_surfaces=id_ in catalog.SPLIT_SURFACES,
+                        max_tris=catalog.MAX_TRIS.get(id_, 60000))
             tdir = usd_dir(src) / ".thumbs" / "256x256"
             thumbs = sorted(tdir.glob("*_transparent.png")) or sorted(tdir.glob("*.usd*.png"))
             if id_ in catalog.RECOLOR:      # one rack in another colour: plain colour, no texture

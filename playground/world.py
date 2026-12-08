@@ -22,7 +22,7 @@ from wetlabsim import scene as S
 from wetlabsim import menagerie_arms as _MA
 
 from . import catalog
-from . import readout
+from . import conveyor, readout
 from . import settings as ST
 from . import wetrobo as WR
 
@@ -216,6 +216,7 @@ class Placed:
     quat: tuple | None = None   # full orientation when set (after physics has moved it)
     joints: dict | None = None  # a jointed item's joint positions, by joint name (kept across rebuilds)
     parts: dict | None = None   # a jointed item's loose or welded parts: body name -> (pos, quat)
+    speed: float | None = None  # a conveyor's speed, m/s, as the user set it (None: its default)
 
     def as_dict(self):
         return {"uid": self.uid, "item": self.item, "pos": [round(float(v), 4) for v in self.pos],
@@ -1417,6 +1418,7 @@ def _build(placed: list[Placed], stations: list[Station]) -> mujoco.MjModel:
     # scene is (else a wrist camera close to the table clips through it and sees under it).
     m.vis.map.znear = CAM_NEAR / m.stat.extent
     m.vis.map.zfar = CAM_FAR / m.stat.extent
+    conveyor.apply_all(m, placed)       # running conveyors' belts and rollers (playground/conveyor.py)
     return m
 
 

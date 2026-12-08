@@ -35,6 +35,7 @@ from wetlabsim.sim import RobotError, RobotView
 
 from . import accounts as ACCT
 from . import catalog, site, tasktitle
+from . import conveyor as CV
 from . import labs as LABS
 from . import libero as LB
 from . import wetrobo as WR
@@ -882,7 +883,8 @@ class Session:
                                   **({"mount": st.as_dict()["mount"]} if st.moved else {})}
                                  for st in s.stations],
                     "objects": [{"uid": o.uid, "item": o.item, "pos": list(o.pos), "yaw": o.yaw,
-                                 "quat": list(o.quat) if o.quat is not None else None} for o in s.placed],
+                                 "quat": list(o.quat) if o.quat is not None else None,
+                                 **({"speed": o.speed} if o.speed is not None else {})} for o in s.placed],
                     "paused": bool(s.paused), "settings": ST.jsonable(s.settings),
                     # AI-made objects (aimade.py) travel with the session; so do the photos they came from
                     **({"ai_items": AI.export({o.item for o in s.placed if AI.is_ai(o.item)})}
@@ -1091,8 +1093,10 @@ def _world_from_layout(layout: dict | None):
         if o.get("item") not in known or not re.match(r"^[\w.-]{1,80}$", str(o.get("uid", ""))):
             continue
         q = o.get("quat")
+        sp = o.get("speed")
         placed.append(W.Placed(o["uid"], o["item"], tuple(float(v) for v in o["pos"][:3]), float(o.get("yaw", 0.0)),
-                               tuple(float(v) for v in q[:4]) if q else None))
+                               tuple(float(v) for v in q[:4]) if q else None,
+                               speed=CV.clamp(sp) if isinstance(sp, (int, float)) and CV.is_conveyor(o["item"]) else None))
     return stations, placed
 
 
@@ -2251,6 +2255,18 @@ class PGHandler(Handler):
             if p == "/pg/select":
                 s.selected = b.get("uid") if b.get("uid") not in (None, "robot") else None
                 return self._json({"ok": True})
+            if p == "/pg/conveyor":         # a conveyor's speed: the user's alone (the robot's AI has no way to it)
+                if s.scene_mode != "free":
+                    return self._json({"ok": False, "error": "this scene can't be edited"})
+                try:
+                    pre = s.scene_state()
+                    speed = s.set_conveyor(str(b.get("uid", "")), float(b.get("speed", 0.0)))
+                except (TypeError, ValueError):
+                    return self._json({"ok": False, "error": "speed must be a number"})
+                except RobotError as e:
+                    return self._json({"ok": False, "error": str(e)})
+                self._undo_pre = pre
+                return self._json({"ok": True, "speed": speed})
             if p == "/pg/station/select":
                 if s.station(b["uid"]) is None:
                     return self._json({"ok": False, "error": "no such station"})

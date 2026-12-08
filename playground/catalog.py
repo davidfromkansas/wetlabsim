@@ -362,6 +362,7 @@ ITEMS = [
     ("pallet_jack", "Factory", "Pallet jack", "forgecad:manual_pallet_jack", False, True),
     ("pallet_rack", "Factory", "Pallet rack bay", "forgecad:pallet_rack_bay", False, True),
     ("roller_conveyor", "Factory", "Roller conveyor", "conveyor_belt_a05", True, True),
+    ("scan_conveyor", "Factory", "Belt conveyor with scanner", "conveyor_belt_a61", False, True),
     ("factory_workstation", "Factory", "Factory workstation", "workstation_factory_a01", False, True),
     ("modular_workbench", "Factory", "Workbench with cabinet", "furniture_workbench_modular_a01", False, True),
     ("machine_guard", "Factory", "Machine guard", "machineGuard_a01", False, False),
@@ -528,6 +529,15 @@ WORKTOP = {"countertop": 0.738, "countertop_2": 0.754}
 FRONT_PLUS_Y = {"countertop", "countertop_2"}
 # The roller conveyor carries things on its rollers, below its side rails: the top of a roller.
 WORKTOP["roller_conveyor"] = 0.768
+
+# Conveyors that run while physics is on (playground/conveyor.py): item -> the speed it starts at
+# (m/s) until the user sets another on its object card. The roller conveyor starts stopped, so
+# scenes built before it could run (the Factory) stay as they were.
+CONVEYORS = {"scan_conveyor": 0.2, "roller_conveyor": 0.0}
+CONVEYOR_MAX_SPEED = 1.0
+# Items whose colliders are read one per material (tools/convert_simready.read): the belt's
+# rubber is its own shape, apart from the steel frame around it.
+SPLIT_SURFACES = {"scan_conveyor"}
 
 FURNITURE_CONTROLS_MOVE = {"range_oven", "washer", "kitchenette", "dishwasher", "range_hood"}
 

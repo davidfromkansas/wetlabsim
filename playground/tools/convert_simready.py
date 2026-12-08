@@ -30,6 +30,10 @@ TEX = 512
 # open (a tube rack's deck has dozens), at the cost of more pieces.
 COACD = (0.04, 24)
 FINE = (0.02, -1)
+# A big part read one piece at a time (read(split_surfaces=True)): pieces smaller than this (m)
+# are left out of its collision, and a piece that isn't convex is cut this finely (CoACD).
+COMPONENT_MIN = 0.04
+COMPONENT_COACD = (0.05, 8)
 # Clear glass and plastic, as the viewer draws them: never fainter than this (a stated opacity of
 # 8% would be invisible without the refraction a path tracer adds).
 GLASS_ALPHA = 0.3
@@ -197,11 +201,22 @@ def friction(stage) -> float | None:
     return round(max(vals), 3) if vals else None
 
 
-def phys_material(prim) -> dict:
+def phys_material(prim, look_first: bool = False) -> dict:
     """The physics material bound to a collider (USD Physics, purpose "physics"): its static and
-    dynamic friction and restitution, as the asset states them."""
+    dynamic friction and restitution, as the asset states them. look_first: a geom subset's own
+    look material's values first (a subset inherits its mesh's physics binding, which holds for
+    the mesh's main material only)."""
     out = {}
     names = (("static", "staticFriction"), ("dynamic", "dynamicFriction"), ("restitution", "restitution"))
+    if look_first:
+        mat = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()[0]
+        if mat:
+            for k, a in names:
+                v = mat.GetPrim().GetAttribute("pxr:usd:physics_" + a)
+                if v and v.Get() is not None:
+                    out[k] = round(float(v.Get()), 4)
+        if out:
+            return out
     mat = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial("physics")[0]
     if mat:
         for k, a in names:
@@ -310,11 +325,14 @@ def primitive(prim, M: np.ndarray, mpu: float) -> dict:
     return {"shape": t, "size": [float(v) for v in size], "T": T, "mesh": mesh}
 
 
-def read(stage, by_body: bool = False):
+def read(stage, by_body: bool = False, split_surfaces: bool = False):
     """Visual groups by material, colliders, and the stated total mass and centre of mass. Each
     collider: its mesh (world frame, metres), rigid body, stated mass, approximation, physics
     material, stated mass properties and (from a MuJoCo layer) contact solref. by_body: the
-    visual groups are keyed (rigid body, material), for assets with moving parts."""
+    visual groups are keyed (rigid body, material), for assets with moving parts. split_surfaces:
+    a collider whose faces carry different materials (its geom subsets) is read as one collider
+    per material, each with its own surface (a belt conveyor's frame is steel, its belt rubber);
+    the stated mass stays with the first."""
     xc = UsdGeom.XformCache()
     mpu = UsdGeom.GetStageMetersPerUnit(stage)
     groups: dict = {}
@@ -357,10 +375,27 @@ def read(stage, by_body: bool = False):
                 hull = tm.convex_hull
                 if not hull.is_watertight or hull.nearest.signed_distance([props[1]])[0] < 0.02 * float(np.min(hull.extents)):
                     props = None
-            colliders.append({"body": _owner(prim), "mesh": tm, "mass": float(a.Get()) if a and a.Get() else None,
-                              "approx": str(approx.Get()) if approx and approx.Get() else "convexHull",
-                              "material": phys_material(prim), "props": props,
-                              "solref": [float(v) for v in sr.Get()] if sr and sr.Get() is not None else None})
+            col = {"body": _owner(prim), "mesh": tm, "mass": float(a.Get()) if a and a.Get() else None,
+                   "approx": str(approx.Get()) if approx and approx.Get() else "convexHull",
+                   "material": phys_material(prim), "props": props,
+                   "solref": [float(v) for v in sr.Get()] if sr and sr.Get() is not None else None,
+                   "belt": _is_belt(UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()[0])}
+            subs = _surface_subsets(prim, mesh, len(cnt)) if split_surfaces else []
+            if len(subs) > 1:
+                for n, (faces, mat, sub) in enumerate(subs):
+                    sel = np.isin(tri_face, faces)
+                    if not sel.any():
+                        continue
+                    piece = trimesh.Trimesh(P, idx[tri_corner[sel]], process=True)
+                    first = n == 0
+                    colliders.append({**col, "mesh": piece, "mass": col["mass"] if first else None,
+                                      "material": phys_material(sub if sub is not None else prim, look_first=True),
+                                      # each piece as convex pieces of its own: one hull (as some
+                                      # assets ask) would fill in the conveyor between its rails
+                                      "approx": "components",
+                                      "props_dup": not first, "belt": _is_belt(mat)})
+            else:
+                colliders.append(col)
             a = prim.GetAttribute("physics:mass")
             if a and a.Get():
                 mass = (mass or 0.0) + float(a.Get())
@@ -395,6 +430,30 @@ def read(stage, by_body: bool = False):
             g["UV"].append(UV if UV is not None else np.zeros((len(V), 2)))
             g["hasuv"] &= UV is not None
     return groups, colliders, mass, com
+
+
+def _is_belt(mat) -> bool:
+    """A conveyor's belt, as its asset names its material (NVIDIA's "rubber__conveyorBelt",
+    "rubber__unique_belt")."""
+    name = str(mat.GetPath()).rsplit("/", 1)[-1].lower() if mat else ""
+    return "rubber" in name and "belt" in name
+
+
+def _surface_subsets(prim, mesh, n_faces: int) -> list:
+    """A collider's faces by the material on them: [(face indices, material, prim the material
+    is bound to)], the faces no subset claims first (the mesh's own material)."""
+    owner = np.full(n_faces, -1)
+    out = []
+    for sub in UsdGeom.Subset.GetAllGeomSubsets(mesh):
+        ind = np.array(sub.GetIndicesAttr().Get() or [], int)
+        ind = ind[ind < n_faces]
+        mat = UsdShade.MaterialBindingAPI(sub.GetPrim()).ComputeBoundMaterial()[0]
+        if len(ind) and mat:
+            owner[ind] = len(out)
+            out.append((ind, mat, sub.GetPrim()))
+    rest = np.nonzero(owner < 0)[0]
+    own = (rest, UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()[0], None)
+    return ([own] if len(rest) else []) + out
 
 
 def write_obj(path: pathlib.Path, V, F, UV=None):
@@ -686,6 +745,8 @@ def _surface(c: dict) -> dict:
         out["restitution"] = c["material"]["restitution"]
     if c.get("solref"):
         out["solref"] = c["solref"]
+    if c.get("belt"):
+        out["belt"] = True
     return out
 
 
@@ -777,6 +838,29 @@ def fine_pieces(mesh: trimesh.Trimesh, cfg=None) -> list:
                             preprocess_mode="auto", seed=1)]
 
 
+def _coacd_run(args):
+    import coacd
+    coacd.set_log_level("error")
+    v, f = args
+    return [(np.asarray(a), np.asarray(b)) for a, b in
+            coacd.run_coacd(coacd.Mesh(v, f), threshold=COMPONENT_COACD[0], max_convex_hull=COMPONENT_COACD[1],
+                            preprocess_mode="off", seed=1)]
+
+
+def _coacd_timed(V, F, timeout: float = 20.0):
+    """CoACD's convex pieces of one mesh, or None if it takes longer than timeout seconds (on some
+    open meshes it never finishes): run in a process of its own that can be stopped."""
+    import multiprocessing as mp
+    ctx = mp.get_context("fork" if "fork" in mp.get_all_start_methods() else "spawn")
+    with ctx.Pool(1) as pool:
+        r = pool.apply_async(_coacd_run, ((np.asarray(V), np.asarray(F)),))
+        try:
+            return r.get(timeout=timeout)
+        except mp.TimeoutError:
+            pool.terminate()
+            return None
+
+
 def _hulls(meshes: list, approx: list, out: pathlib.Path, prefix: str, surfaces=None, pieces_cfg=COACD) -> list[dict]:
     """A body's collision shapes: each collider as the asset asks (its convex hull, or convex
     pieces by CoACD for a convex decomposition), each with its collider's surface."""
@@ -790,7 +874,21 @@ def _hulls(meshes: list, approx: list, out: pathlib.Path, prefix: str, surfaces=
                           "volume": float(m.volume), **sf})
             continue
         pieces = [m.convex_hull]
-        if a == "convexDecomposition" and pieces_cfg == FINE:
+        if a == "components":         # one material of a big part (a conveyor's frame): each of its
+            pieces = []               # separate pieces (a leg, a rail) on its own, as convex pieces
+            for comp in m.split(only_watertight=False):
+                if len(comp.vertices) < 4 or max(comp.extents) < COMPONENT_MIN or \
+                        np.linalg.matrix_rank(comp.vertices - comp.vertices[0], tol=1e-6) < 3:
+                    continue          # a bolt head or a decal: nothing rests on it
+                hull = comp.convex_hull
+                if max(comp.extents) < 0.3 or min(comp.extents) < 0.05 or \
+                        (comp.is_watertight and comp.volume > 0.92 * hull.volume):
+                    pieces.append(hull)           # a bracket, a motor, a rail: its hull
+                    continue
+                lo_c, hi_c = comp.bounds          # an arch, a frame: cut into convex pieces
+                cut = _coacd_timed(comp.vertices, comp.faces)
+                pieces += [trimesh.Trimesh(np.clip(v, lo_c, hi_c), f).convex_hull for v, f in cut] if cut else [hull]
+        elif a == "convexDecomposition" and pieces_cfg == FINE:
             pieces = fine_pieces(m)
         elif a == "convexDecomposition" and len(m.faces) > 20:
             import coacd
@@ -809,7 +907,7 @@ def _hulls(meshes: list, approx: list, out: pathlib.Path, prefix: str, surfaces=
 
 
 def convert_articulated(stage, src: pathlib.Path, usd: pathlib.Path, out: pathlib.Path, max_tris=60000,
-                        hollow=False, pieces_cfg=COACD) -> dict:
+                        hollow=False, pieces_cfg=COACD, split_surfaces=False) -> dict:
     """An asset with moving parts: one MuJoCo body per USD rigid body, in a tree by its joints.
 
     Revolute and prismatic joints become hinge and slide joints with the asset's own axis,
@@ -821,7 +919,7 @@ def convert_articulated(stage, src: pathlib.Path, usd: pathlib.Path, out: pathli
     collide as convex pieces (CoACD) whatever the asset says: its lid and insert fit inside it."""
     xc = UsdGeom.XformCache()
     mpu = UsdGeom.GetStageMetersPerUnit(stage)
-    groups, colliders, _, _ = read(stage, by_body=True)
+    groups, colliders, _, _ = read(stage, by_body=True, split_surfaces=split_surfaces)
     joints = _joints(stage, mpu)
     extras = joint_extras(usd)
     # USD Physics: shapes under no rigid body are static (ForgeCAD's gondola frame); they are the
@@ -875,7 +973,7 @@ def convert_articulated(stage, src: pathlib.Path, usd: pathlib.Path, out: pathli
         rec = {"name": name, "visuals": _visuals(mine_g, origin, Tinv, out, f"b{i}_", max_tris, total),
                "collision_parts": _hulls(meshes, approx, out, f"b{i}_", [_surface(c) for c in mine_c], pieces_cfg),
                "mass": round(bmass, 6) if bmass else None}
-        props = [c["props"] for c in mine_c]
+        props = [c["props"] for c in mine_c if not c.get("props_dup")]
         if not (props and all(props)) and mine_c:
             # stated on the rigid body itself (ForgeCAD), not its colliders: used if its centre
             # lies within the part's colliders' bounds
@@ -929,16 +1027,17 @@ def convert_articulated(stage, src: pathlib.Path, usd: pathlib.Path, out: pathli
 
 
 def convert(src: pathlib.Path, out: pathlib.Path, hollow=False, max_tris=60000, solid=False, fine=False,
-            per_collider=False) -> dict:
+            per_collider=False, split_surfaces=False) -> dict:
     """per_collider: a one-part item still collides as each of its colliders, as the asset lays
-    them out (a shelf's boards, a mug's handle), instead of one hull around them all."""
+    them out (a shelf's boards, a mug's handle), instead of one hull around them all.
+    split_surfaces: a collider with several materials collides as one part per material (read)."""
     pieces_cfg = FINE if fine else COACD
     usd = next(p for p in sorted(usd_dir(src).glob("*.usd*")) if p.suffix in (".usd", ".usda", ".usdc"))
     stage = open_stage(usd)
     rigid = [p for p in Usd.PrimRange(stage.GetPseudoRoot(), Usd.TraverseInstanceProxies())
              if p.HasAPI(UsdPhysics.RigidBodyAPI)]
-    if (len(rigid) > 1 or per_collider) and not solid:
-        return convert_articulated(stage, src, usd, out, max_tris, hollow, pieces_cfg)
+    if (len(rigid) > 1 or per_collider or split_surfaces) and not solid:
+        return convert_articulated(stage, src, usd, out, max_tris, hollow, pieces_cfg, split_surfaces)
     groups, colliders, mass, com = read(stage)
     if not mass:    # some packages (QUIKTECH, USDCraft) state the mass on the rigid body, not its colliders
         mass = sum(float(p.GetAttribute("physics:mass").Get()) for p in rigid

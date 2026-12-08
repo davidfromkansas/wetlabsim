@@ -452,6 +452,12 @@ body.fixed .tl{top:12px}
 .seg button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(17,24,39,.12),0 0 0 1px rgba(17,24,39,.06)}
 #objX{margin-left:auto;align-self:flex-start}
 .mbox{display:flex;flex-direction:column;gap:10px}
+/* a conveyor's speed (the user's alone): a slider in cm/s and which way it runs */
+.beltrow{display:flex;align-items:center;gap:10px}
+.beltrow input{flex:1;min-width:0;accent-color:var(--blue);height:20px;cursor:pointer}
+.beltrow output{width:68px;text-align:right;font:700 14px 'JetBrains Mono',monospace;color:var(--ink);white-space:nowrap}
+#beltBox .seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(17,24,39,.12),0 0 0 1px rgba(17,24,39,.06)}
+#beltBox input:disabled,#beltBox button:disabled{opacity:.45;cursor:not-allowed}
 .rrow input.cm{font-size:14px}
 #rotTag{position:absolute;transform:translate(14px,-130%);white-space:nowrap;font:700 16px 'JetBrains Mono',monospace;color:#fff;background:var(--ink);padding:5px 10px;border-radius:8px;box-shadow:0 6px 16px rgba(17,24,39,.35);pointer-events:none;display:none;z-index:6}
 #rotTag b{font-weight:700}
@@ -940,6 +946,11 @@ body.robotdrag #rpk{opacity:0;pointer-events:none;transition:opacity 120ms ease-
       <dl id="objInfo"><dt>Size</dt><dd id="objSize"></dd><dt>Mass</dt><dd id="objMass"></dd><dt>Friction</dt><dd id="objFric"></dd><dt>Collision</dt><dd id="objCol" style="font-family:Inter;font-size:12px"></dd><dt id="objPartsT">Moving parts</dt><dd id="objParts" style="font-family:Inter;font-size:12px"></dd></dl>
       <dl id="robInfo" style="display:none"><dt>Robot</dt><dd id="robModel" style="font-family:Inter;font-size:12px"></dd><dt>Stands on</dt><dd id="robOn" style="font-family:Inter;font-size:12px"></dd><dt>Base height</dt><dd id="robH"></dd><dt>Facing</dt><dd id="robFace"></dd></dl>
       <div class="small" id="robWhy" style="display:none"></div>
+      <div class="mbox" id="beltBox" style="display:none">
+        <div class="osec">Belt speed<span>runs while physics plays</span></div>
+        <div class="beltrow"><input type="range" id="beltRange" min="0" max="100" step="1" aria-label="Belt speed, cm per second"><output id="beltVal" for="beltRange"></output></div>
+        <div class="seg" role="group" aria-label="Which way the belt runs"><button id="beltFwd" aria-pressed="true">Forward</button><button id="beltBack" aria-pressed="false">Backward</button></div>
+      </div>
       <div class="acts" style="display:flex;flex-direction:column;gap:10px">
         <div class="seg" role="tablist" aria-label="Edit the object"><button role="tab" id="modeRot" aria-selected="true"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M12.5 1.5v3h-3"/></svg>Rotate</button><button role="tab" id="modeMove" aria-selected="false"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1v14M1 8h14M8 1l-2 2M8 1l2 2M8 15l-2-2M8 15l2-2M1 8l2-2M1 8l2 2M15 8l-2-2M15 8l-2 2"/></svg>Move</button></div>
         <div class="mbox" id="moveBox" style="display:none">
@@ -2274,6 +2285,38 @@ async function placeStation(p) {
   await refresh(); setSideTab('chat'); $('task').focus();
   if (playing) { await playing; refresh(); }
 }
+// A conveyor's speed (playground/conveyor.py): the slider shows how fast, the switch which way.
+// It is sent when the slider is let go (each change is one Undo step), and takes at once.
+function beltDir(v) { return v < 0 ? -1 : v > 0 ? 1 : ((S.beltDir || {})[S.sel] || 1); }
+function drawBelt(obj) {
+  $('beltBox').style.display = obj ? '' : 'none';
+  if (!obj) return;
+  const busy = document.activeElement === $('beltRange') || S.beltSending;
+  const v = busy ? S.beltSpeed : obj.speed;
+  S.beltSpeed = v;
+  if (!busy) $('beltRange').value = Math.round(Math.abs(v) * 100);
+  $('beltVal').textContent = Math.round(Math.abs(v) * 100) + ' cm/s';
+  const dir = beltDir(v);
+  $('beltFwd').setAttribute('aria-pressed', String(dir > 0)); $('beltBack').setAttribute('aria-pressed', String(dir < 0));
+  [$('beltRange'), $('beltFwd'), $('beltBack')].forEach(c => { c.disabled = !!S.watch; });
+}
+async function sendBelt(speed) {
+  const uid = S.sel; if (!uid || uid === 'robot') return;
+  S.beltSpeed = speed; S.beltSending = true;
+  const r = await api('/pg/conveyor', {uid, speed});
+  S.beltSending = false;
+  if (!r || !r.ok) toast((r && r.error) || "Couldn't change the speed");
+  refresh();
+}
+function setBeltDir(dir) {
+  (S.beltDir = S.beltDir || {})[S.sel] = dir;
+  const v = Math.abs(S.beltSpeed || 0);
+  if (v) sendBelt(dir * v); else drawBelt({speed: 0});
+}
+$('beltRange').addEventListener('input', () => { $('beltVal').textContent = $('beltRange').value + ' cm/s'; });
+$('beltRange').addEventListener('change', () => { sendBelt(beltDir(S.beltSpeed) * $('beltRange').value / 100); });
+$('beltFwd').addEventListener('click', () => setBeltDir(1));
+$('beltBack').addEventListener('click', () => setBeltDir(-1));
 async function rotateSel() { const r = await api('/pg/rotate', {uid: S.sel, degrees: 90}); if (!r.ok) toast(r.error); refresh(); }
 $('delBtn').onclick = removeSel;
 // ---------------------------------------------------------------- rotating the selected object
@@ -2819,6 +2862,7 @@ function render() {
     drawEditPanel(obj);
     $('delBtn').textContent = obj.removable ? 'Remove' : 'Always here';
   }
+  drawBelt(!rob && obj && obj.speed != null ? obj : null);
   // In free play the chat takes the object library's place while a run is on, and stays
   // until "New task" brings the library back.
   if (active && S.seenRun !== run.started) { S.seenRun = run.started; S.sideTab = 'chat'; }
