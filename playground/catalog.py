@@ -52,6 +52,10 @@ ITEMS = [
     ("pipette_stand", "Lab & Medical", "Pipette stand", "autobio:pipette_stand", False, False),
     ("tube_rack", "Lab & Medical", "Tube rack", "autobio:centrifuge_10slot", True, False),
     ("rack_60well", "Lab & Medical", "60-well rack", "autobio:centrifuge_plate_60well", True, False),
+    # racks that come with tubes standing in them (each tube still its own loose part)
+    ("rack_15ml_tubes", "Lab & Medical", "Tube rack with 15 ml tubes", "autobio:centrifuge_10slot", True, False),
+    ("rack_50ml_tubes", "Lab & Medical", "Tube rack with 50 ml tubes", "autobio:centrifuge_10slot", True, False),
+    ("rack60_microtubes", "Lab & Medical", "60-well rack with 1.5 ml tubes", "autobio:centrifuge_plate_60well", True, False),
     ("lab_bottle", "Lab & Medical", "Lab bottle", "bottle_laboratory_a01", False, False),
     ("lab_bottle_tall", "Lab & Medical", "Small vial", "bottle_laboratory_b01", False, False),
     ("syringe", "Lab & Medical", "Syringe", "syringe_a01", False, False),
@@ -211,6 +215,16 @@ ITEMS = [
     ("rack_compact_orange", "Lab & Medical", "Tube rack, orange", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
     ("rack_compact_green", "Lab & Medical", "Tube rack, green", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
     ("rack_wire", "Lab & Medical", "Wire tube rack", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/10_coated_wire_test_tube_rack_25_x_10_x_7_cm_in_whi", True, False),
+    # the same racks with glass test tubes standing in them, each tube its own loose part
+    # (tools/build_filled_racks.py)
+    ("rack_two_tier_tubes", "Lab & Medical", "Two-tier tube rack with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/01_two_tier_plastic_rack", True, False),
+    ("rack_compact_tubes", "Lab & Medical", "Single-row tube rack with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_compact_blue_tubes", "Lab & Medical", "Tube rack, blue, with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_compact_pink_tubes", "Lab & Medical", "Tube rack, pink, with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_compact_yellow_tubes", "Lab & Medical", "Tube rack, yellow, with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_compact_orange_tubes", "Lab & Medical", "Tube rack, orange, with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_compact_green_tubes", "Lab & Medical", "Tube rack, green, with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack", True, False),
+    ("rack_wire_tubes", "Lab & Medical", "Wire tube rack with tubes", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/10_coated_wire_test_tube_rack_25_x_10_x_7_cm_in_whi", True, False),
     ("burette_stand", "Lab & Medical", "Burette stand", "usdcraft:rigid/medical_outdoor_garden_transport_sports/R495_laboratory_ring_stand/04_tall_burette_stand", True, False),
     ("plate_24well", "Lab & Medical", "24-well plate", "inhouse:plate_24well", True, False),
     ("plate_24well_lid", "Lab & Medical", "24-well plate lid", "inhouse:plate_24well_lid", True, False),
@@ -481,6 +495,21 @@ MJCF_SETS = json.loads((pathlib.Path(__file__).parent / "mjcf_library.json").rea
 ITEMS += [(u["id"], u["tab"], u["label"], u["source"] + ":" + u["folder"], False, u["fixed"])
           for u in MJCF_SETS if not u.get("skip")]
 
+# Tubes with screw caps in five more cap colours, as labs colour-code their tubes by cap. Each is a
+# copy of its tube with only the cap's colour changed (tools/build_cap_colors.py): the shape,
+# physics and weight are the tube's own.
+CAP_COLORS = {"red": [0.85, 0.15, 0.15, 1], "green": [0.2, 0.65, 0.3, 1], "purple": [0.5, 0.3, 0.75, 1],
+              "blue": [0.15, 0.35, 0.85, 1], "yellow": [0.95, 0.75, 0.1, 1], "orange": [0.95, 0.45, 0.1, 1]}
+# tube -> its own cap's colour (it gets the first five other colours)
+CAPPED_TUBES = {"tube_15ml": "blue", "tube_50ml": "orange", "microtube": "yellow", "cryovial": "white",
+                "test_tube": "black"}
+CAP_VARIANTS = {}       # item -> (its tube, cap colour name)
+for _t, _own in CAPPED_TUBES.items():
+    _i, _tab, _label, _hf, _hollow, _fixed = next(r for r in ITEMS if r[0] == _t)
+    for _c in [c for c in CAP_COLORS if c != _own][:5]:
+        CAP_VARIANTS[f"{_t}_{_c}"] = (_t, _c)
+        ITEMS.append((f"{_t}_{_c}", _tab, f"{_label.removesuffix(', capped')}, {_c} cap", _hf, _hollow, _fixed))
+
 # Triangles an item's visuals may keep before they are simplified (tools/convert_simready; the
 # default is 60,000). Simplifying drops a texture, so items whose whole look is one texture keep
 # all their detail (Palatial's are about 100,000 to 160,000 triangles).
@@ -515,6 +544,11 @@ CAPS = {"medicine_bottle": ["body_02"], "medicine_bottle_2": ["body_02"], "medic
 # hinges flop and plungers slide freely): item -> {joint name or part of it: MuJoCo frictionloss
 # (N for a slide, N m for a hinge)}. Empty until the values are agreed; see world._add_jointed.
 JOINT_FRICTION: dict[str, dict[str, float]] = {}
+
+# Scales that weigh (playground/readout.py): how each weighs, where its screen is and what it
+# shows. Made by tools/calibrate_scales.py.
+_SCALES = pathlib.Path(__file__).parent / "scales.json"
+READOUTS: dict[str, dict] = json.loads(_SCALES.read_text()) if _SCALES.exists() else {}
 
 # Soft items, by how MuJoCo simulates them (all with the robot cell's implicitfast integrator):
 #   sheet  a single-layer cloth through the item (2D flex): it folds and drapes, and its edges

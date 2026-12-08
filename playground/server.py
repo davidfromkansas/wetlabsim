@@ -217,6 +217,10 @@ class Runner:
 
     def start(self, task: str, model_id: str, site_text: str | None, time_limit: float = TIME_LIMIT,
               extra: list[str] | None = None) -> dict:
+        # The last run must be in its Results list (and the database) before its chat goes.
+        done = getattr(self, "recorded", None)
+        if done is not None and threading.current_thread() is not getattr(self, "ender", None):
+            done.wait(30)
         with self.lock:
             if self.active():
                 raise RobotError("a run is already going; stop it first")
@@ -280,11 +284,21 @@ class Runner:
                          "jev": "JEV_API_KEY", "antigravity": "GEMINI_API_KEY"}[mdl["agent"]]] = key
                     if mdl["agent"] == "codex":
                         env["CODEX_API_KEY"] = key
+            # A new run starts with an empty Chat and Files panel: the last run's messages and
+            # folder stay in Past runs, not here while this one gets going.
+            self.board.run = {}
+            self.board.trace = []
             self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                          start_new_session=True, cwd=str(HERE.parent), env=env)
             proc, tok = self.proc, getattr(self, "token", None)
             slot = getattr(self, "slot", None)
+            recorded = self.recorded = threading.Event()
             def _ended():
+                try:
+                    _finish()
+                finally:
+                    recorded.set()
+            def _finish():
                 proc.wait()
                 self.info["ended"] = time.time()
                 if login_dir:
@@ -305,7 +319,8 @@ class Runner:
                         self.on_done(self)
                     except Exception as e:  # noqa: BLE001
                         print("could not record the run:", e)
-            threading.Thread(target=_ended, daemon=True).start()
+            self.ender = threading.Thread(target=_ended, daemon=True)
+            self.ender.start()
             self.info = info = {"model": mdl, "task": task, "started": time.time(), "time_limit": time_limit,
                                 "status": "starting"}
             # The task's short name (under six words) for the run tag and the Gallery: it stays
@@ -1796,8 +1811,10 @@ class PGHandler(Handler):
         its reply, so the page needn't ask again (and wait for a free connection) to draw it."""
         with self.sim.lock:
             m, ver = self.sim.m, self.sim._model_ver
+            ro = getattr(self.sim, "readouts", None)
         out = S3.scene(m, ver)
         out["floorfx"] = self.sim.scene_mode == "free"      # the Tron floor, drawn by the page
+        out["lcd"] = ro.colors if ro else []                 # scales' screen digits: lit, unlit colours
         return out
 
     def _model_for(self, qs) -> "mujoco.MjModel":
@@ -2069,13 +2086,14 @@ class PGHandler(Handler):
                 s._glide_step()
                 with s.lock:
                     xpos, xquat, ver = s.d.xpos.copy(), s.d.xquat.copy(), s._model_ver
+                    lcd = s.readouts.bits if getattr(s, "readouts", None) else ""
                     c = s.view
                     cam = {"lookat": [round(float(v), 4) for v in c.lookat], "distance": round(float(c.distance), 4),
                            "azimuth": round(float(c.azimuth), 3), "elevation": round(float(c.elevation), 3)}
                 shapes = list(s.overlay) + list(s.zone) + s._selection_overlay()
                 frame = S3.poses(xpos, xquat, {"v": str(ver), "t": round(float(s.d.time), 3), "cam": cam,
                                                "camgen": s.view_gen, "gliding": s._glide is not None,
-                                               "shapes": shapes, "paused": s.paused})
+                                               "shapes": shapes, "paused": s.paused, "lcd": lcd})
                 self.wfile.write(b"data: " + frame.encode() + b"\n\n")
                 self.wfile.flush()
                 time.sleep(max(0.0, 1 / 30 - (time.time() - t0)))
@@ -2257,9 +2275,9 @@ class PGHandler(Handler):
                     return self._json({"ok": False, "error": spot.get("reason") or "can't go there"})
                 uid = s.add_station(b.get("robot", "franka"), spot["pos"], float(b.get("yaw", 0.0)), kind,
                                     task=str(b.get("task") or ""), free=bool(b.get("free")),
-                                    ground=float(spot.get("ground") or 0.0))
+                                    ground=float(spot.get("ground") or 0.0), check=True)
                 s.frame_station(uid)
-                return self._json({"ok": True, "uid": uid})
+                return self._json({"ok": True, "uid": uid, "scene3d": self._scene3d()})
             if p == "/pg/station/move":
                 st = s.station(b["uid"])
                 if st is None:
@@ -2397,7 +2415,7 @@ class PGHandler(Handler):
                 s.clear_ghost()
                 if not spot.get("valid"):
                     return self._json({"ok": False, "error": spot.get("reason") or "can't go there"})
-                uid = s.add(b["item"], spot["pos"], float(b.get("yaw", 0.0)))
+                uid = s.add(b["item"], spot["pos"], float(b.get("yaw", 0.0)), check=True)
                 s.selected = uid
                 return self._json({"ok": True, "uid": uid, "spot": spot, "scene3d": self._scene3d()})
             if p == "/pg/move":

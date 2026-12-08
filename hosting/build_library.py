@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 image = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("libegl1", "libgl1", "libegl-mesa0", "libgl1-mesa-dri", "libglvnd0", "libopengl0")
-    .pip_install("mujoco>=4.0,<5", "numpy", "pillow", "usd-core", "coacd", "trimesh", "scipy", "shapely",
+    .pip_install("mujoco>=4.0,<4.1", "numpy", "pillow", "usd-core", "coacd", "trimesh", "scipy", "shapely",
                  "networkx", "rtree", "manifold3d", "fast_simplification", "pymeshlab", "pyarrow")
     .env({"MUJOCO_GL": "egl", "EGL_PLATFORM": "surfaceless", "PYTHONPATH": "/app", "PYTHONUNBUFFERED": "1"})
     # the code and the library lists only, not the 2 GB of converted objects

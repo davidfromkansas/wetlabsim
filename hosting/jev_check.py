@@ -16,7 +16,7 @@ IGNORE = [".git", ".venv", "runs", "build", "**/__pycache__", ".pytest_cache", "
 image = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("libegl1", "libgl1", "libgles2", "libegl-mesa0", "libgl1-mesa-dri", "libglvnd0", "poppler-utils")
-    .pip_install("mujoco>=4.0,<5", "numpy", "pillow", "mcp")
+    .pip_install("mujoco>=4.0,<4.1", "numpy", "pillow", "mcp")
     .env({"MUJOCO_GL": "egl", "EGL_PLATFORM": "surfaceless", "PYTHONPATH": "/app", "PYTHONUNBUFFERED": "1"})
     .add_local_dir(str(ROOT), "/app", ignore=IGNORE)
 )

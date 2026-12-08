@@ -56,9 +56,11 @@ JOINTED = {i: [b["name"] for b in catalog.meta(i)["bodies"] if b.get("joint")]
 # buttons rest pressed into its housing and its grease filter catches on the housing going back
 # in, the bin's handle lies folded under the closed lid, the stool's height lever rests against
 # its spring stop and its casters' slides carry its weight, and the NVIDIA counter's pull-out
-# shelves catch on the cabinet frame.
+# shelves catch on the cabinet frame. The rice cooker's pot sensor is held down by the loose inner
+# pot resting on it (sensing the pot is its job), which a push sized for the 25 g sensor can't lift.
 STUCK = {("range_hood", "button_"), ("range_hood", "filter"), ("pedal_bin", "handle"),
-         ("lab_stool", "joint_sm_mechanism"), ("lab_stool", "joint_sm_wheelbase"), ("kitchen_counter", "joint_shelf")}
+         ("lab_stool", "joint_sm_mechanism"), ("lab_stool", "joint_sm_wheelbase"), ("kitchen_counter", "joint_shelf"),
+         ("rice_cooker", "sensor_compression")}
 
 
 @pytest.mark.parametrize("item", sorted(JOINTED))
