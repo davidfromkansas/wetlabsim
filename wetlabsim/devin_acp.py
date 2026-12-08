@@ -19,6 +19,9 @@ anything that mentions a --deny folder or a path outside the workspace is refuse
 rest is refused too unless Devin offers a one-time allow for a workspace-only action.
 Any other request from Devin gets a JSON-RPC error, so it never waits on us. If Devin goes
 quiet for --idle-timeout seconds with no tool running, the turn is cancelled and the run fails.
+A thinking block Devin has started (thought chunks) but not yet closed (its own
+_cognition.ai/thinking_complete) is waited on like a running tool, up to --thinking-timeout:
+Devin's thoughts arrive in bursts and can pause for minutes mid-block, with no keepalive.
 --raw-log saves every ACP message in both directions.
 
 Antigravity (`antigravity acp`, Gemini on the owner's Gemini API key, GEMINI_API_KEY) runs with a
@@ -155,6 +158,8 @@ def main(argv=None):
     ap.add_argument("--deny", action="append", default=[], help="folder the agent may not touch")
     ap.add_argument("--idle-timeout", type=float, default=120,
                     help="fail if Devin sends nothing for this many seconds while no tool is running")
+    ap.add_argument("--thinking-timeout", type=float, default=600,
+                    help="while Devin is mid-thought (block not yet closed), fail only after this many silent seconds")
     ap.add_argument("--raw-log", help="append every ACP message here (one JSON line each)")
     ap.add_argument("--cli", choices=["devin", "antigravity"], default="devin")
     args = ap.parse_args(argv)
@@ -242,6 +247,9 @@ def main(argv=None):
     session = [None]
     last_heard = [time.time()]
     open_tools: set[str] = set()
+    # Devin sends _cognition.ai/thinking_complete when a thinking block ends; nothing marks a
+    # start, so a block is open from its first thought chunk until that message.
+    thinking = [False]
     raw = open(args.raw_log, "a") if args.raw_log else None
 
     def log_raw(direction, line):
@@ -280,6 +288,8 @@ def main(argv=None):
 
     def on_update(u):
         what = u.get("sessionUpdate")
+        if what == "agent_thought_chunk" and not agy:
+            thinking[0] = True
         if what in ("agent_thought_chunk", "agent_message_chunk"):
             kind = "thinks" if what == "agent_thought_chunk" else "says"
             if buf["kind"] != kind:
@@ -331,6 +341,8 @@ def main(argv=None):
                       "text": f"[permission {'allowed' if ok else 'refused'}] {call.get('title', '')}"})
             elif m.get("method") == "session/update":
                 on_update(m["params"].get("update") or {})
+            elif m.get("method") == "_cognition.ai/thinking_complete":
+                thinking[0] = False
             elif m.get("method") == "_cognition.ai/agent_stopped":
                 # Devin's per-turn totals: the model it ran and the tokens it used.
                 st = m["params"].get("stats") or {}
@@ -360,16 +372,18 @@ def main(argv=None):
     stalled = threading.Event()
 
     def watchdog():
-        # A tool can legitimately run for a while; silence with nothing running means Devin is stuck.
+        # A tool can legitimately run for a while, and so can a thinking block Devin hasn't closed;
+        # silence with nothing running means Devin is stuck.
         while proc.poll() is None:
             time.sleep(2)
+            limit = args.thinking_timeout if thinking[0] else args.idle_timeout
             if open_tools:
                 last_heard[0] = max(last_heard[0], time.time() - 2)
-            elif session[0] and time.time() - last_heard[0] > args.idle_timeout:
+            elif session[0] and limit > 0 and time.time() - last_heard[0] > limit:
                 stalled.set()
                 flush()
                 emit({"type": "_raw", "text": f"Error: {'Antigravity' if agy else 'Devin'} sent nothing over ACP for "
-                                              f"{args.idle_timeout:.0f} s; cancelling the run"})
+                                              f"{limit:.0f} s{' mid-thought' if thinking[0] else ''}; cancelling the run"})
                 stop()
                 time.sleep(15)
                 proc.terminate()
