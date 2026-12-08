@@ -164,6 +164,17 @@ MODELS = [
     {"id": "adaptive", "label": "Adaptive", "via": "Devin", "agent": "devin", "model": "adaptive",
      "provider": "cognition",
      "needs": "Devin Pro"},
+    # Devin Fusion: a frontier "lead" model plans and checks the work, a cheaper "sidekick" does
+    # it (docs.devin.ai/cli/fusion). Ids as Devin's own ACP session/new lists them; paid plans only.
+    {"id": "fusion-opus-5-5", "label": "Fusion: Opus 5.5 + SWE-2", "via": "Devin", "agent": "devin",
+     "model": "fusion-claude-opus-5-5-medium-sidekick-swe-2-medium", "provider": "cognition",
+     "needs": "Devin Pro"},
+    {"id": "fusion-fable-5-2", "label": "Fusion: Fable 5.2 + SWE-2.1", "via": "Devin", "agent": "devin",
+     "model": "fusion-claude-fable-5-2-medium-sidekick-swe-2-1-medium", "provider": "cognition",
+     "needs": "Devin Pro"},
+    {"id": "fusion-gpt-6-2-sol", "label": "Fusion: GPT-6.2 Sol + SWE-2 High", "via": "Devin", "agent": "devin",
+     "model": "fusion-gpt-6-2-sol-high-sidekick-swe-2-high", "provider": "cognition",
+     "needs": "Devin Pro"},
     # TypeSafe's decision model: no code, one move per answer (wetlabsim/jev_agent.py). Pinned to a
     # version so runs stay comparable when "jev-latest" moves on.
     {"id": "jev-1.14", "label": "Jev 1.14", "via": "TypeSafe", "agent": "jev", "model": "jev-1.14.0",
@@ -2274,9 +2285,9 @@ class PGHandler(Handler):
                     return self._json({"ok": False, "error": spot.get("reason") or "can't go there"})
                 uid = s.add_station(b.get("robot", "franka"), spot["pos"], float(b.get("yaw", 0.0)), kind,
                                     task=str(b.get("task") or ""), free=bool(b.get("free")),
-                                    ground=float(spot.get("ground") or 0.0))
+                                    ground=float(spot.get("ground") or 0.0), check=True)
                 s.frame_station(uid)
-                return self._json({"ok": True, "uid": uid})
+                return self._json({"ok": True, "uid": uid, "scene3d": self._scene3d()})
             if p == "/pg/station/move":
                 st = s.station(b["uid"])
                 if st is None:
@@ -2414,7 +2425,7 @@ class PGHandler(Handler):
                 s.clear_ghost()
                 if not spot.get("valid"):
                     return self._json({"ok": False, "error": spot.get("reason") or "can't go there"})
-                uid = s.add(b["item"], spot["pos"], float(b.get("yaw", 0.0)))
+                uid = s.add(b["item"], spot["pos"], float(b.get("yaw", 0.0)), check=True)
                 s.selected = uid
                 return self._json({"ok": True, "uid": uid, "spot": spot, "scene3d": self._scene3d()})
             if p == "/pg/move":

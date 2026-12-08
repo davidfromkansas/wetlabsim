@@ -1446,6 +1446,9 @@ window.addEventListener('mouseup', async (e) => {
   const loc = S.scene && S.scene.mode === 'free' && window.V3 && window.V3.pickBody && window.V3.pickBody(e.clientX, e.clientY);
   const locObj = loc && (S.scene.objects || []).find(o => (o.bodies || []).includes(loc.body));
   if (locObj) { S.sel = locObj.uid; S.robotEdit = null; render(); }
+  // A robot: its card opens at once too, the same way.
+  const locBot = loc && !locObj && !S.watch && (S.scene.robots || []).find(r => (r.bodies || []).includes(loc.body));
+  if (locBot) { S.sel = 'robot'; S.robotEdit = locBot.id; S.sideTab = 'chat'; render(); }
   const hit = await api('/pg/pick', {u: p.u, v: p.v});
   S.sel = hit.kind === 'robot' || hit.station ? 'robot' : hit.kind === 'object' ? hit.uid : null;   // empty floor: nothing selected
   // a click on the robot itself (not its table) opens its card: what it is, Move and Rotate
@@ -2241,11 +2244,16 @@ async function probeStation(p) {
   } finally { stProbeBusy = false; if (stProbeNext) { const n = stProbeNext; stProbeNext = null; probeStation(n); } }
 }
 async function placeStation(p) {
-  const r = await api('/pg/station/add', {robot: S.placing, kind: S.placeKind, task: S.placeTask || '', free: !!S.placeFree, u: p.u, v: p.v, yaw: S.placeYaw});
+  // The reply brings the world with the new robot in it, so it is drawn without asking again.
+  if (window.V3) window.V3.hold();
+  let r;
+  try { r = await api('/pg/station/add', {robot: S.placing, kind: S.placeKind, task: S.placeTask || '', free: !!S.placeFree, u: p.u, v: p.v, yaw: S.placeYaw}); }
+  finally { if (window.V3) window.V3.give(r && r.scene3d); }
   if (!r.ok) { toast(r.error || "Can't go there"); return; }
   S.placing = null; hideTag(); S.sel = 'robot';
-  await resumePhysics();
+  const playing = S.resumeAfter && resumePhysics();
   await refresh(); setSideTab('chat'); $('task').focus();
+  if (playing) { await playing; refresh(); }
 }
 async function rotateSel() { const r = await api('/pg/rotate', {uid: S.sel, degrees: 90}); if (!r.ok) toast(r.error); refresh(); }
 $('delBtn').onclick = removeSel;
@@ -2339,11 +2347,11 @@ $('robHome').onclick = () => placeRobot({home: true});
     refresh();
   });
 })();
-function deselect() {
-  if (S.sel === 'robot' && S.robotEdit) { S.robotEdit = null; if (window.V3) window.V3.setPreview(null); refresh(); return; }
+function deselect() {   // the card closes at once; the server hears of it after
+  if (S.sel === 'robot' && S.robotEdit) { S.robotEdit = null; if (window.V3) window.V3.setPreview(null); render(); refresh(); return; }
   if (!S.sel) return;
   S.sel = null; if (window.V3) window.V3.setPreview(null);   // a robot too: its cameras step aside, the scene bar comes back
-  refresh();
+  render(); refresh();
 }
 $('objX').onclick = deselect;
 function drawEditPanel(obj) {
@@ -2440,10 +2448,13 @@ $('tabFiles').onclick = () => { setSideTab('files'); pollFiles(); };
 $('tabData').onclick = () => { setSideTab('data'); pollData(); };
 $('tabResults').onclick = () => { setSideTab('results'); if (window.pollResults) window.pollResults(true); };
 function esc(s) { return String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c])); }
+// A thought, with its **headings** in bold (ChatGPT's thinking comes as short headings like
+// "**Checking wrist angle**"; Claude's and Gemini's can have them too).
+function thinkHtml(s) { return esc(String(s).trim()).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\n+/g, '<br>'); }
 // The chat: the same rendering as the robot cell's viewer (wetlabsim/viewer.html), rebuilt
 // from the whole trace whenever it grows. It follows new items while you're at the bottom;
 // scroll up and it stops, with a button to jump back to the latest.
-const LOGOS = {anthropic: '/static/anthropic.svg', openai: '/static/openai.svg', google: '/static/google.svg', cognition: '/static/cognition.svg', typesafe: '/static/typesafe.png'};
+const LOGOS = {anthropic: '/static/anthropic.svg', openai: '/static/openai.svg', google: '/static/google.png', cognition: '/static/cognition.svg', typesafe: '/static/typesafe.png'};
 S.trace = []; S.runInfo = {}; S.follow = true; S.feedKey = '';
 // generative-loaders' InlineLoader variant="snake" (the markup its React component renders;
 // the styles are vendored in /pg/static/generative-loaders.css).
@@ -2500,7 +2511,7 @@ function renderFeed() {
     const head = turn ? `<div class="who">${logo ? `<img src="${logo}" alt="">` : ''}<strong>${who}</strong><span>${mmss(st.t - start)}</span></div>` : '';
     let body = '';
     if (st.kind === 'says') body = `<p>${esc(st.text)}</p>`;
-    else if (st.kind === 'thinks') body = `<p class="think">${esc(st.text)}</p>`;
+    else if (st.kind === 'thinks') body = `<p class="think">${thinkHtml(st.text)}</p>`;
     else if (st.kind === 'decides') body = jevCard(st.text, start, stBase());
     else if (st.kind === 'runs') {
       const err = outText && /Error|Traceback|refused|protective stop/i.test(outText);

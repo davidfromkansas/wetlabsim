@@ -27,6 +27,7 @@ from . import sonic as SO
 CTRL_DT = 0.008                # trajectory sample period (s)
 TRACKING_LIMIT = 0.25          # rad of joint tracking error before a protective stop
 CAM_W, CAM_H = 640, 480
+LOCK_SLICE = 0.008     # s: the longest the physics loop keeps the scene to itself at a time
 
 
 # ---------------------------------------------------------------- pose helpers
@@ -1872,7 +1873,11 @@ class Sim:
                 after = getattr(self, "after_step", None)   # a sensor read every step (the playground's balances)
                 target = self._sim0 + (wall - self._wall0) * self.realtime
                 n = 0
-                while d.time < target and n < 100:
+                # Hold the lock for a few milliseconds at a time, then let the page's requests
+                # (clicks, drops, the scene) have it: a scene slower than real time would
+                # otherwise keep it for 100 steps in a row and every click would wait.
+                until = wall + LOCK_SLICE
+                while d.time < target and n < 100 and (n == 0 or time.perf_counter() < until):
                     for a in arms:
                         a._control()
                     mujoco.mj_step(m, d)

@@ -1350,7 +1350,16 @@ def _build(placed: list[Placed], stations: list[Station]) -> mujoco.MjModel:
                 readout.add(world, p.uid, p.item, meta)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return world.compile()
+        m = world.compile()
+    # MuJoCo gives the cameras' clip distances as a share of the model's size (stat.extent), not
+    # in metres: set them so every camera sees from CAM_NEAR to CAM_FAR metres, however big the
+    # scene is (else a wrist camera close to the table clips through it and sees under it).
+    m.vis.map.znear = CAM_NEAR / m.stat.extent
+    m.vis.map.zfar = CAM_FAR / m.stat.extent
+    return m
+
+
+CAM_NEAR, CAM_FAR = 0.005, 50.0     # m: what any camera can see, nearest and furthest
 
 
 def default_scene() -> list[Placed]:

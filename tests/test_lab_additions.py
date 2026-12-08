@@ -38,8 +38,8 @@ def test_new_item_rests_on_the_floor(item):
     """Dropped from 2 cm: no part falls through, nothing blows up."""
     m, d = _settle([W.Placed("a", item, (0, 0, 0.02))], 3.0)
     assert np.isfinite(d.qpos).all()
-    for b in _bodies(m, "a"):
-        assert d.xpos[b][2] > -0.08, f"{m.body(b).name} fell through"
+    for b in _bodies(m, "a"):        # each part's centre of mass (a part's frame can sit far from it)
+        assert d.xipos[b][2] > -0.08, f"{m.body(b).name} fell through"
     root = m.body("obj_a").id
     assert np.linalg.norm(d.xpos[root][:2] - m.body_pos[root][:2]) < 0.3   # it didn't wander off
 
