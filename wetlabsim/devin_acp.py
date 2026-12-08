@@ -48,6 +48,9 @@ import time
 ANTIGRAVITY_TOOLS = {"run_command", "command_status", "send_command_input", "read_file", "view_file", "list_dir",
                      "find_by_name", "grep_search", "write_file", "edit_file", "replace_file_content",
                      "multi_replace_file_content", "write_to_file", "update_steps", "finish", "wait", "wait_5_seconds"}
+# What Antigravity's file tools put in a file (write_file Content, edit_file Target/Replacement):
+# text, not paths.
+FILE_BODY_FIELDS = ("Content", "Target", "Replacement", "ArtifactMetadata")
 # Pictures Antigravity may open from its own settings folder (camera photos it saved).
 PICTURE_TYPES = (".png", ".jpg", ".jpeg", ".webp")
 ANTIGRAVITY_SETTINGS = {"modelProvider": "gemini", "toolPermission": "strict", "agentMode": "",
@@ -187,9 +190,21 @@ def main(argv=None):
             name = tool_call.get("name") or ""
             if name not in ANTIGRAVITY_TOOLS and not name.startswith("mcp_wetlab_"):
                 return False
-        text = json.dumps(tool_call.get("rawInput") or {}) + " " + (tool_call.get("title") or "")
+        raw = tool_call.get("rawInput") or {}
+        if agy and isinstance(raw, dict):
+            # What a file tool writes (the code, the text replaced) isn't a place it touches: only
+            # its Path is checked. Code that divides, "(a+b)/2", or names a file it will save
+            # read as a path outside the workspace and refused every write of it.
+            raw = {k: v for k, v in raw.items() if k not in FILE_BODY_FIELDS}
+        text = json.dumps(raw) + " " + (tool_call.get("title") or "")
         if agy and home and own_picture(tool_call.get("name") or "", text):
             return True
+        path = raw.get("Path") if agy and isinstance(raw, dict) else None
+        if isinstance(path, str) and path and not os.path.isabs(path):
+            # A relative path counts from the workspace, and must stay in it.
+            rp = os.path.realpath(os.path.join(workspace, path))
+            if not (rp == workspace or rp.startswith(workspace + os.sep)):
+                return False
         if any(d in text for d in deny):
             return False
         for p in re.findall(r"(?<![\w.])/(?:[\w.@-]+/)*[\w.@-]+", text):
