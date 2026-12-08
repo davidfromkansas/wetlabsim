@@ -30,7 +30,9 @@ API, every tool asking first (toolPermission "strict", so the rules above decide
 only the tools a Claude Code run gets: commands, file reads and writes, and the robot's MCP tools.
 Its web search isn't a tool that asks; it's a Gemini API call with Google Search turned on, and
 whoever forwards its calls refuses those (web_tools_in): the model proxy on the hosted site, or a
-small relay of our own here that adds the key (Antigravity itself only holds a stand-in).
+small relay of our own here that adds the key (Antigravity itself only holds a stand-in). The
+relay runs on the hosted site too, in front of the model proxy, to count the tokens of each Gemini
+reply as it comes (Antigravity only reports its totals when the turn ends).
 """
 from __future__ import annotations
 
@@ -74,11 +76,36 @@ def web_tools_in(body: bytes | None) -> list[str]:
     return sorted({k for t in tools or [] if isinstance(t, dict) for k in t if k in WEB_TOOLS})
 
 
-def gemini_relay(key: str):
+def gemini_usage(body: bytes) -> dict | None:
+    """The usageMetadata of a Gemini API answer (a JSON body, or the last event of a stream)."""
+    objs = []
+    text = body.decode("utf-8", "replace")
+    for line in text.splitlines():
+        if line.startswith("data:"):
+            try:
+                objs.append(json.loads(line[5:]))
+            except ValueError:
+                pass
+    if not objs:
+        try:
+            o = json.loads(text)
+            objs = o if isinstance(o, list) else [o]
+        except ValueError:
+            return None
+    found = [o["usageMetadata"] for o in objs if isinstance(o, dict) and isinstance(o.get("usageMetadata"), dict)]
+    return found[-1] if found else None
+
+
+def gemini_relay(key: str, upstream: str = "", on_usage=None):
     """A relay on this computer for Antigravity's Gemini API calls: adds the key, refuses web
-    tools. Returns (its URL, the server)."""
+    tools, and hands each answer's usageMetadata to on_usage(). Forwards to Google, or to
+    `upstream` (the model proxy's Gemini address). Returns (its URL, the server)."""
     import http.client
+    import urllib.parse
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    up = urllib.parse.urlparse(upstream or f"https://{GEMINI_HOST}")
+    base = up.path.rstrip("/")
+    connect = http.client.HTTPSConnection if up.scheme == "https" else http.client.HTTPConnection
 
     class Relay(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -103,8 +130,8 @@ def gemini_relay(key: str):
                        if k.lower() not in ("host", "x-goog-api-key", "authorization", "content-length", "connection",
                                             "accept-encoding")}
             headers["x-goog-api-key"] = key
-            conn = http.client.HTTPSConnection(GEMINI_HOST, timeout=600)
-            conn.request(self.command, self.path, body=body, headers=headers)
+            conn = connect(up.netloc, timeout=600)
+            conn.request(self.command, base + self.path, body=body, headers=headers)
             r = conn.getresponse()
             self.send_response(r.status)
             for k, v in r.getheaders():
@@ -112,16 +139,21 @@ def gemini_relay(key: str):
                     self.send_header(k, v)
             self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
+            got = bytearray()
             try:
                 while True:
                     chunk = r.read1(65536)
                     if not chunk:
                         break
+                    got += chunk
                     self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
                     self.wfile.flush()
                 self.wfile.write(b"0\r\n\r\n")
             finally:
                 conn.close()
+                u = gemini_usage(bytes(got)) if on_usage and r.status == 200 else None
+                if u:
+                    on_usage(u)
 
         do_POST = do_GET = _go
 
@@ -131,9 +163,13 @@ def gemini_relay(key: str):
     return f"http://127.0.0.1:{srv.server_address[1]}", srv
 
 
+_emit_lock = threading.RLock()
+
+
 def emit(obj):
-    sys.stdout.write(json.dumps(obj) + "\n")
-    sys.stdout.flush()
+    with _emit_lock:     # the Gemini relay's threads print too
+        sys.stdout.write(json.dumps(obj) + "\n")
+        sys.stdout.flush()
 
 
 def _content_text(content) -> str:
@@ -219,6 +255,18 @@ def main(argv=None):
         return True
 
     env, home, relay = None, None, None
+    # The running token count (input with its cached part, output, cached), shown on the run's tag.
+    spent = {"total": [0, 0, 0], "last": None, "model": ""}
+
+    def gemini_spent(u: dict):
+        """One Gemini answer's usageMetadata, from the relay: add it to the running count."""
+        one = (int(u.get("promptTokenCount") or 0) + int(u.get("toolUsePromptTokenCount") or 0),
+               int(u.get("candidatesTokenCount") or 0) + int(u.get("thoughtsTokenCount") or 0),
+               int(u.get("cachedContentTokenCount") or 0))
+        with _emit_lock:     # (relay threads can finish together: keep the totals in order)
+            spent["total"] = tot = [a + b for a, b in zip(spent["total"], one)]
+            emit({"type": "_devin_acp", "kind": "usage", "model": args.model or "", "input_tokens": tot[0],
+                  "output_tokens": tot[1], "cached_tokens": tot[2]})
     if agy:
         import shutil
         import tempfile
@@ -231,10 +279,11 @@ def main(argv=None):
         if not env.get("GEMINI_API_KEY"):
             emit({"type": "_raw", "text": "Error: Gemini needs a Gemini API key (GEMINI_API_KEY) for this run"})
             return 1
-        if not env.get("GOOGLE_GEMINI_BASE_URL"):
-            # No model proxy in front: our own relay holds the key and refuses web tools.
-            env["GOOGLE_GEMINI_BASE_URL"], relay = gemini_relay(env["GEMINI_API_KEY"])
-            env["GEMINI_API_KEY"] = "relay"
+        # Our own relay holds the key, refuses web tools and counts tokens as they're used. On
+        # the hosted site it forwards to the model proxy (which holds the real key).
+        env["GOOGLE_GEMINI_BASE_URL"], relay = gemini_relay(env["GEMINI_API_KEY"],
+                                                            env.get("GOOGLE_GEMINI_BASE_URL", ""), gemini_spent)
+        env["GEMINI_API_KEY"] = "relay"
         deny.append(home)
         cmd = ["antigravity", "acp", "--gemini-dir", home, "--disable-telemetry"]
     else:
@@ -304,6 +353,19 @@ def main(argv=None):
             emit({"type": "_devin_acp", "kind": "tool", "id": u.get("toolCallId"),
                   "name": meta.get("cognition.ai/inferenceToolName") or u.get("name") or u.get("kind") or "",
                   "title": u.get("title", ""), "input": u.get("rawInput") or {}})
+        elif what == "usage_update" and not agy:
+            # Devin sends one after each model reply, with that reply's tokens in _meta (input
+            # counts the cached part too); the running total shows on the run's tag as it goes.
+            # Each comes twice, the copy marked with a subagent_context: count a repeat once.
+            meta = u.get("_meta") or {}
+            one = tuple(int(meta.get(f"cognition.ai/{k}") or 0) for k in ("inputTokens", "outputTokens",
+                                                                            "cachedReadTokens"))
+            if not any(one) or ("cognition.ai/subagent_context" in meta and one == spent["last"]):
+                return
+            spent["last"] = one
+            spent["total"] = [a + b for a, b in zip(spent["total"], one)]
+            emit({"type": "_devin_acp", "kind": "usage", "model": spent["model"], "input_tokens": spent["total"][0],
+                  "output_tokens": spent["total"][1], "cached_tokens": spent["total"][2]})
         elif what == "tool_call_update":
             tid = u.get("toolCallId")
             if u.get("content"):
@@ -345,9 +407,14 @@ def main(argv=None):
                 thinking[0] = False
             elif m.get("method") == "_cognition.ai/agent_stopped":
                 # Devin's per-turn totals: the model it ran and the tokens it used.
+                # Its stats count only the last reply's tokens: the running total above stays
+                # (unless Devin sent no usage updates).
                 st = m["params"].get("stats") or {}
-                emit({"type": "_devin_acp", "kind": "usage", "model": st.get("modelLabel", ""),
-                      "input_tokens": st.get("inputTokens") or 0, "output_tokens": st.get("outputTokens") or 0})
+                spent["model"] = st.get("modelLabel", "") or spent["model"]
+                tot = spent["total"]
+                emit({"type": "_devin_acp", "kind": "usage", "model": spent["model"],
+                      "input_tokens": tot[0] or st.get("inputTokens") or 0,
+                      "output_tokens": tot[1] or st.get("outputTokens") or 0, "cached_tokens": tot[2]})
             elif "id" in m and "method" in m:
                 # A request we don't serve (we offered no fs or terminal): say so instead of
                 # leaving Devin waiting for an answer that never comes.
@@ -409,10 +476,12 @@ def main(argv=None):
         res = request("session/prompt", {"sessionId": session[0], "prompt": blocks})
         flush()
         u = res.get("usage") or {}
-        if agy and u:    # Antigravity's totals for the turn
+        if agy and u:    # Antigravity's totals for the turn (the relay's count also has its side calls)
+            tot = spent["total"]
             emit({"type": "_devin_acp", "kind": "usage", "model": args.model or "",
-                  "input_tokens": u.get("inputTokens") or 0, "output_tokens": (u.get("outputTokens") or 0)
-                  + (u.get("thoughtTokens") or 0), "cached_tokens": u.get("cachedReadTokens") or 0})
+                  "input_tokens": max(tot[0], u.get("inputTokens") or 0),
+                  "output_tokens": max(tot[1], (u.get("outputTokens") or 0) + (u.get("thoughtTokens") or 0)),
+                  "cached_tokens": max(tot[2], u.get("cachedReadTokens") or 0)})
         emit({"type": "_devin_acp", "kind": "end", "stop_reason": res.get("stopReason")})
         if stalled.is_set():
             code = 1

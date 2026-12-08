@@ -7,13 +7,20 @@ A remote launcher (a cloud sandbox holding only the workspace) implements the sa
 """
 from __future__ import annotations
 
+import pathlib
 import subprocess
+import sys
+
+# Runs `codex exec --json` and adds Codex's running token count to its output (see codex_usage.py).
+CODEX_USAGE = pathlib.Path(__file__).with_name("codex_usage.py")
 
 
 class LocalLauncher:
     name = "local"
 
     def start(self, cmd: list[str], workspace, env: dict):
+        if cmd and cmd[0] == "codex":
+            cmd = [sys.executable, str(CODEX_USAGE), *cmd]
         return subprocess.Popen(cmd, cwd=workspace, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, text=True, bufsize=1)
 
@@ -222,6 +229,8 @@ class ModalSandboxLauncher:
                                              "env": {"PYTHONPATH": "/client", "WETLAB_ROBOT_URL": robot_url,
                                                      "WETLAB_ROBOT_TOKEN": token}}}}
             files = {"tools/mcp.json": json.dumps(mcp).encode()}
+            if codex:
+                files["tools/codex_usage.py"] = CODEX_USAGE.read_bytes()
             if bridge:
                 files["tools/devin_acp.py"] = pathlib.Path(__file__).with_name("devin_acp.py").read_bytes()
             if devin:
@@ -255,7 +264,8 @@ class ModalSandboxLauncher:
             pull = {"/tmp/devin_acp_raw.jsonl": cmd[cmd.index("--raw-log") + 1]} if "--raw-log" in cmd else None
             return _SandboxRun(sb, sb.exec(*rcmd, workdir="/workspace", env=run_env), "/tools/devin_acp.py", pull=pull)
         if codex:
-            # Codex with an API key, through the model proxy (<proxy>/openai/v1), which adds the
+            # Codex runs inside codex_usage.py, which adds its running token count to its output
+            # (and passes Ctrl-C on to it). Codex with an API key, through the model proxy (<proxy>/openai/v1), which adds the
             # lab owner's OpenAI key. The sandbox is its jail, so Codex's own one is off (it can't
             # set one up inside a Modal Sandbox anyway).
             tool_env = "{" + ", ".join(f'{k}="{v}"' for k, v in base_env.items()) + "}"
@@ -269,16 +279,17 @@ class ModalSandboxLauncher:
             if login_dir:
                 # Signed in with ChatGPT: Codex uses the login file and the person's ChatGPT plan.
                 rcmd += ["-c", 'cli_auth_credentials_store="file"', "-c", 'forced_login_method="chatgpt"', prompt]
-                proc = sb.exec(*rcmd, workdir="/workspace", env={**base_env, "CODEX_HOME": "/tmp/codex"})
+                proc = sb.exec("python3", "/tools/codex_usage.py", *rcmd, workdir="/workspace",
+                               env={**base_env, "CODEX_HOME": "/tmp/codex"})
                 _no_input(proc)
-                return _SandboxRun(sb, proc, "codex exec",
+                return _SandboxRun(sb, proc, "/tools/codex_usage.py",
                                    pull={"/tmp/codex/auth.json": str(pathlib.Path(login_dir) / "auth.json")})
             rcmd.append(prompt)
-            proc = sb.exec(*rcmd, workdir="/workspace", env={
+            proc = sb.exec("python3", "/tools/codex_usage.py", *rcmd, workdir="/workspace", env={
                 **base_env, "OPENAI_BASE_URL": proxy.rstrip("/") + "/openai/v1", "OPENAI_API_KEY": token,
                 "CODEX_API_KEY": token, "CODEX_HOME": "/tmp/codex"})
             _no_input(proc)
-            return _SandboxRun(sb, proc, "codex exec")
+            return _SandboxRun(sb, proc, "/tools/codex_usage.py")
         from .run_agent import MCP_TOOLS
         rcmd = ["claude", "-p", prompt, "--mcp-config", "/tools/mcp.json", "--strict-mcp-config",
                 "--allowedTools", "Bash", "Read", "Write", "Edit", *MCP_TOOLS,

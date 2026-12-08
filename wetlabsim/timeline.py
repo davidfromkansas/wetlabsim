@@ -215,6 +215,14 @@ def _spend(objs: list, agent: str, model: str, final_cost: float | None) -> list
         if final_cost is not None and total > 0:       # match Claude Code's own total
             for c in calls:
                 c["usd"] *= final_cost / total
+    elif agent == "codex" and any(o.get("type") == "_codex_usage" for o in objs):
+        last = 0     # running totals (codex_usage.py): each rise is a model reply
+        for o in objs:
+            if o.get("type") == "_codex_usage":
+                tot = int(o.get("input_tokens") or 0) + int(o.get("output_tokens") or 0)
+                if tot > last:
+                    calls.append({"t": float(o.get("_sim_time", 0)), "usd": None, "tokens": tot - last})
+                    last = tot
     elif agent == "codex":
         for o in objs:
             if o.get("type") == "turn.completed":
