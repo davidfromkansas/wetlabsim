@@ -38,7 +38,7 @@ from .scenegen import ModelError
 
 MAX_TRIES = 3
 FIX_AT_ONCE = 6               # objects tested (and sent back to fix) side by side
-MAX_OBJECTS = 46          # up to 40 things + 6 walls
+MAX_OBJECTS = 150         # in a scene, copies included (one answer: at most 40 things + 6 walls)
 MAX_PHOTO_BYTES = 6_000_000
 THINKING_KEEP = 4000          # characters of thinking the page is sent
 PHOTO_TIMEOUT = 25 * 60       # s: the longest a model may take over one answer
@@ -142,7 +142,7 @@ bottom.
 # builder leaves out is asked for again on its own. WETLAB_PHOTOSCENE_SPLIT=0: one answer, as before.
 SPLIT = os.environ.get("WETLAB_PHOTOSCENE_SPLIT", "1") not in ("", "0")
 PER_BUILDER = 3               # objects each builder makes
-MAX_BUILDERS = 14
+MAX_BUILDERS = 20
 BUILD_AT_ONCE = 8             # builders asking the model at the same time
 CROP_PX = 768                 # the longest side of a close-up
 
@@ -156,7 +156,7 @@ moves="1 door hinged on the left edge, opens 0-110 degrees"/>
 ...
 </plan>
 
-One <item> per object you will build (at most 40, plus the walls), with the same names, kinds and \
+One <item> per object in the scene (up to 120, plus the walls), with the same names, kinds and \
 positions you would use in the scene; w, d, h = width, depth, height in metres; box = where the object is \
 in the photo, as left top right bottom fractions of the photo's width and height (0 to 1; leave it out for \
 a wall); looks = colours, materials and the main parts, with the layout of its front (e.g. "3 columns: \
@@ -167,7 +167,12 @@ hinged on their outer edges, 0-100 degrees"), or "none".
 parts each (a kitchen run = several base units; an L-shaped counter = two straight runs). An island or \
 bench may be one object. Appliances (oven, microwave, hob, hood, sink and tap) are objects of their own \
 where they are separate things.
-- Leave nothing in the photo out: every cabinet, appliance, shelf, window, wall and fixture."""
+- Leave nothing in the photo out: every cabinet, appliance, shelf, window, wall and fixture, and every \
+loose thing on the surfaces (each plate, glass, fork, knife...).
+- Things that are the same (matching chairs, plates, glasses, cutlery): describe the first one in full and \
+make each other one a copy of it, with only its own name and place: <item name="Chair 2" same_as="Chair 1" \
+x="1.20" y="3.40" z="0" yaw="180"/>. A copy is the same model placed again, so only use it for things \
+that really match."""
 
 def _separate(items: list[dict], group: list[dict]) -> str:
     """The BUILD prompt's line naming the plan items that stand on or in this builder's objects."""
@@ -1074,7 +1079,15 @@ class PhotoBuild(SG.Build):
                     self.counts["made"] += 1
             return got
         with ThreadPoolExecutor(max_workers=FIX_AT_ONCE) as pool:
-            return [g for g in pool.map(make, objs) if g]
+            made = [g for g in pool.map(make, objs) if g]
+        out = []
+        for g in made:                  # a copy is the tested model again, at its own place
+            out.append(g)
+            for c in g.get("copies") or []:
+                out.append({**g, **c, "copies": [], "copy_of": g["name"]})
+                self.ostate[c["name"].lower()] = "ready"
+        self.counts["total"] = max(self.counts["total"], len(out))
+        return out[:MAX_OBJECTS]
 
     def _cousin_text(self, full: str):
         """The match answer while it streams: the names it has written so far."""
@@ -1209,11 +1222,12 @@ class PhotoBuild(SG.Build):
             except Exception as e:  # noqa: BLE001
                 errors.append(e)
 
-        groups = SP.split_items(items, PER_BUILDER, MAX_BUILDERS)
+        made = SP.originals(items)
+        groups = SP.split_items(made, PER_BUILDER, MAX_BUILDERS)
         with ThreadPoolExecutor(max_workers=BUILD_AT_ONCE) as pool:
             list(pool.map(lambda kg: build(*kg), enumerate(groups)))
         objs = [o for k in sorted(texts) for o in parse_scene(texts[k])[1]]
-        lost = [i for i in items if i["name"] not in {o["name"] for o in objs}]
+        lost = [i for i in made if i["name"] not in {o["name"] for o in objs}]
         if lost and not self.stop:              # cut off or left out: once more, one object each
             self._think(f"\n\n**Asking again for {len(lost)} objects** the builders left out")
             base = len(groups)
@@ -1228,7 +1242,11 @@ class PhotoBuild(SG.Build):
             if o["name"] not in seen_names:
                 seen_names.add(o["name"])
                 uniq.append(o)
-        lost = [i["name"] for i in items if i["name"] not in seen_names]
+        for o in uniq:                          # the copies of each object, placed where the plan says
+            o["copies"] = [{"name": i["name"][:60], "x": _f(i.get("x")), "y": _f(i.get("y")),
+                            "z": max(0.0, _f(i.get("z"))), "yaw": math.radians(_f(i.get("yaw")))}
+                           for i in items if i.get("same_as") == o["name"]]
+        lost = [i["name"] for i in items if i["name"] not in seen_names and i.get("same_as") not in seen_names]
         if lost:
             self.skipped += lost[:20]           # a builder failed or left them out twice
             if errors:                          # the model said no part way (a key out of credit...)

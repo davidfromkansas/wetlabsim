@@ -564,3 +564,33 @@ def test_parts_on_names_what_is_built_separately():
     assert SP.parts_on(items, "Stool") == []
     text = PS._separate(items, items[:1])
     assert "Island tap" in text and "Stool" not in text
+
+
+def test_matching_things_are_made_once_and_copied(tmp_path, monkeypatch):
+    """A plan item with same_as is not built: the tested model of the one it copies is placed again."""
+    from playground.sim import PlaygroundSim
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    _, objs = PS.parse_scene(PS.FAKE_SCENE)
+    plan = ('<plan title="Small kitchen">' + "".join(
+        f'<item name="{o["name"]}" kind="{o["kind"]}" x="{o["x"]}" y="{o["y"]}" z="{o["z"]}" yaw="0" '
+        f'w="0.5" d="0.5" h="0.5" box="0.1 0.1 0.6 0.9"/>' for o in objs)
+        + '<item name="Mug 2" same_as="Mug" x="-0.15" y="1.4" z="0.9" yaw="90"/>'
+        + '<item name="Mug 3" same_as="Mug" x="-0.3" y="1.65" z="0.9" yaw="0"/></plan>')
+    asked = []
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if text.startswith("Plan a sim-ready"):
+            return plan
+        if text.startswith("Here is the plan"):
+            want = re.search(r"ONLY these \d+ objects from the plan: (.*)\.\n", text).group(1).split("; ")
+            asked.extend(want)
+            return '<scene title="t">' + "".join(o["block"] for o in objs if o["name"] in want) + "</scene>"
+        return "SCORE: 9/10"
+    monkeypatch.setattr(b, "_ask", ask)
+    b._run()
+    assert b.phase == "done" and not b.skipped, b.error
+    assert sorted(asked) == ["Counter", "Microwave", "Mug"]            # copies aren't built
+    assert b.counts["placed"] == 5 and b.counts["made"] == 3
+    _, items, _ = PS.parse_plan(plan)
+    assert items[-1]["w"] == "0.5" and [i["name"] for i in PS.SP.originals(items)] == ["Counter", "Microwave", "Mug"]

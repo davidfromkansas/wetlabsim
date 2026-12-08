@@ -15,7 +15,7 @@ import io
 import math
 import re
 
-MAX_ITEMS = 46                # objects in one plan: up to 40 things + 6 walls
+MAX_ITEMS = 150               # objects in one plan, copies included (12 chairs = 1 made + 11 copies)
 _ATTR = re.compile(r'(\w+)\s*=\s*"([^"]*)"')
 
 
@@ -50,7 +50,20 @@ def parse_plan(text: str) -> tuple[str, list[dict], str]:
     title = dict(_ATTR.findall(m.group(1))).get("title", "").strip()[:60]
     items = [dict(_ATTR.findall(a)) for a in _ITEM.findall(m.group(2))]
     items = [i for i in items if i.get("name")][:MAX_ITEMS]
+    by_name = {i["name"]: i for i in items}
+    for i in items:                     # a copy takes what it doesn't say from the one it copies
+        src = by_name.get(i.get("same_as", ""))
+        if src is None or src is i or src.get("same_as"):
+            i.pop("same_as", None)
+        else:
+            for k in ("kind", "w", "d", "h", "looks", "moves"):
+                i.setdefault(k, src.get(k, ""))
     return title, items, m.group(0)
+
+
+def originals(items: list[dict]) -> list[dict]:
+    """The plan's items that are made (not copies of another item)."""
+    return [i for i in items if not i.get("same_as")]
 
 
 def split_items(items: list[dict], per: int = 3, most: int = 14) -> list[list[dict]]:

@@ -93,6 +93,19 @@ CHECKLISTS = {
         "Green tiled walls (back and right)",
         "Wooden floor (the playground floor is fine)",
     ],
+    "dining": [
+        "Long wooden dining table on two slab legs",
+        "6 wooden chairs along the far side",
+        "6 wooden chairs along the near side",
+        "12 place settings: a dinner plate with a smaller plate on it",
+        "A fork left and a knife right of each setting",
+        "A drinking glass at each setting",
+        "Long wooden sideboard at the back, its 4 doors hinge open",
+        "Pale rug under the table",
+        "White walls with wood-framed tall windows / glass doors",
+        "Track light rail over the table",
+        "Wooden floor (the playground floor is fine)",
+    ],
 }
 
 JUDGE = """You judge how faithfully a physics scene rebuilds a reference photo. The first picture is the \
