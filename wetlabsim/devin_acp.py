@@ -48,6 +48,8 @@ import time
 ANTIGRAVITY_TOOLS = {"run_command", "command_status", "send_command_input", "read_file", "view_file", "list_dir",
                      "find_by_name", "grep_search", "write_file", "edit_file", "replace_file_content",
                      "multi_replace_file_content", "write_to_file", "update_steps", "finish", "wait", "wait_5_seconds"}
+# Pictures Antigravity may open from its own settings folder (camera photos it saved).
+PICTURE_TYPES = (".png", ".jpg", ".jpeg", ".webp")
 ANTIGRAVITY_SETTINGS = {"modelProvider": "gemini", "toolPermission": "strict", "agentMode": "",
                         "allowNonWorkspaceAccess": False}
 # Gemini API tools that reach the web from Google's side (Google Search, reading pages, Maps).
@@ -157,6 +159,27 @@ def main(argv=None):
     workspace = os.path.realpath(args.workspace)
     deny = [os.path.realpath(d) for d in args.deny] + args.deny
 
+    def own_picture(name: str, text: str) -> bool:
+        """Antigravity reading back a picture it saved itself: it keeps each image a tool gives
+        it (the robot's camera photos) under its settings folder (brain/<chat>/.system_generated/),
+        then opens that file to look at it. Only a read of image files there; nothing else in
+        the settings folder, which stays denied."""
+        if name not in ("view_file", "read_file"):
+            return False
+        brain = os.path.realpath(os.path.join(home, "antigravity-cli", "brain"))
+        paths = re.findall(r"[^\s\"']*antigravity-cli/brain/[^\s\"']+", text)
+        if not paths:
+            return False
+        for p in paths:
+            rp = os.path.realpath(p if os.path.isabs(p) else os.path.join(workspace, p))
+            if not rp.startswith(brain + os.sep) or not rp.lower().endswith(PICTURE_TYPES):
+                return False
+        # Nothing else named: every other path in the request must be one of those pictures.
+        rest = text
+        for p in paths:
+            rest = rest.replace(p, "")
+        return not re.search(r"(?<![\w.])/(?:[\w.@-]+/)*[\w.@-]+|\.\./", rest)
+
     def allowed(tool_call: dict) -> bool:
         # Only workspace-only actions: no denied folder, no absolute path outside the workspace.
         # Antigravity: only the tools a Claude Code run has, and the robot's own MCP tools.
@@ -165,6 +188,8 @@ def main(argv=None):
             if name not in ANTIGRAVITY_TOOLS and not name.startswith("mcp_wetlab_"):
                 return False
         text = json.dumps(tool_call.get("rawInput") or {}) + " " + (tool_call.get("title") or "")
+        if agy and home and own_picture(tool_call.get("name") or "", text):
+            return True
         if any(d in text for d in deny):
             return False
         for p in re.findall(r"(?<![\w.])/(?:[\w.@-]+/)*[\w.@-]+", text):

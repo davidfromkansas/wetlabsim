@@ -251,7 +251,9 @@ class ModalSandboxLauncher:
                 # stands in for it) and refuses web search.
                 rcmd += ["--cli", "antigravity"]
                 run_env.update(GEMINI_API_KEY=token, GOOGLE_GEMINI_BASE_URL=proxy.rstrip("/") + "/gemini")
-            return _SandboxRun(sb, sb.exec(*rcmd, workdir="/workspace", env=run_env), "/tools/devin_acp.py")
+            # The bridge's raw ACP log comes back into the run's folder, as on a local run.
+            pull = {"/tmp/devin_acp_raw.jsonl": cmd[cmd.index("--raw-log") + 1]} if "--raw-log" in cmd else None
+            return _SandboxRun(sb, sb.exec(*rcmd, workdir="/workspace", env=run_env), "/tools/devin_acp.py", pull=pull)
         if codex:
             # Codex with an API key, through the model proxy (<proxy>/openai/v1), which adds the
             # lab owner's OpenAI key. The sandbox is its jail, so Codex's own one is off (it can't
