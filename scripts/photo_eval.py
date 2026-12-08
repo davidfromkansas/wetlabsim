@@ -98,7 +98,8 @@ CHECKLISTS = {
 JUDGE = """You judge how faithfully a physics scene rebuilds a reference photo. The first picture is the \
 REFERENCE PHOTO. Then come renders of the rebuilt MuJoCo scene: from the camera position the builder estimated \
 for the photo, the same view with every door, drawer and lid opened, and overviews. Renders use flat colours and \
-simple shapes; judge geometry, layout, proportions and colours, not texture or lighting.
+simple shapes; judge geometry, layout, proportions and colours, not texture or lighting. Scenes leave the ceiling out on \
+purpose (it would block the view from above): ignore the ceiling.
 
 The scene contains these objects (name: size w x d x h in m; moving parts):
 {objects}
