@@ -26,6 +26,7 @@ from . import catalog, tron
 from . import libero as LB
 from . import wetrobo as WR
 from . import world as W
+from . import conveyor as CV
 from . import readout as RD
 
 VIEW_W, VIEW_H = 1280, 800      # default size of the main view
@@ -757,6 +758,18 @@ class PlaygroundSim(Sim):
         p.pos, p.quat = tuple(float(v) for v in pos), tuple(float(v) for v in quat)
         return True
 
+    def set_conveyor(self, uid: str, speed: float) -> float:
+        """The user sets a conveyor's speed (m/s; negative: the other way). It takes at once, with
+        no recompile: MuJoCo reads a geom's surface velocity every step (conveyor.py)."""
+        with self.lock:
+            p = next((q for q in self.placed if q.uid == uid), None)
+            if p is None or not CV.is_conveyor(p.item):
+                raise RobotError("that isn't a conveyor")
+            p.speed = CV.clamp(speed)
+            CV.apply(self.m, p.uid, p.item, p.speed)
+            CV.wake(self.m, self.d)
+            return p.speed
+
     def _add(self, item: str, pos, yaw: float = 0.0) -> str:
         if catalog.item(item)["soft"] and W.soft_count(self.placed) >= SOFT_MAX:
             raise RobotError(f"a lab holds at most {SOFT_MAX} soft objects (each takes a lot of the "
@@ -962,7 +975,7 @@ class PlaygroundSim(Sim):
             for p, pos in best:
                 uid = self.new_uid(p.item)
                 self.placed.append(W.Placed(uid, p.item, pos, p.yaw, p.quat if p.quat is None else tuple(p.quat),
-                                            renamed(p.joints, p.uid, uid), renamed(p.parts, p.uid, uid)))
+                                            renamed(p.joints, p.uid, uid), renamed(p.parts, p.uid, uid), p.speed))
                 out.append(uid)
             self.rebuild(sync=False)       # synced above; the copies go where placed says
         return out
@@ -1090,7 +1103,7 @@ class PlaygroundSim(Sim):
                     uid = self.new_uid(p.item)
                     self.placed.append(W.Placed(uid, p.item, (p.pos[0] + dx, p.pos[1] + dy, p.pos[2]), p.yaw,
                                                 None if p.quat is None else tuple(p.quat),
-                                                renamed(p.joints, p.uid, uid), renamed(p.parts, p.uid, uid)))
+                                                renamed(p.joints, p.uid, uid), renamed(p.parts, p.uid, uid), p.speed))
                     new_objs.append(uid)
                 self.rebuild(sync=False)
                 for st, u in zip(sts, new_sts):       # each copy's robot posed as its original is now
@@ -1340,7 +1353,7 @@ class PlaygroundSim(Sim):
                 for p in riders:
                     self.placed.append(W.Placed(self.new_uid(p.item), p.item,
                                                 (p.pos[0] + dx, p.pos[1] + dy, p.pos[2]), p.yaw, p.quat,
-                                                _copy.deepcopy(p.joints), _copy.deepcopy(p.parts)))
+                                                _copy.deepcopy(p.joints), _copy.deepcopy(p.parts), p.speed))
                 made.append(new)
             if len(made) < n and not why:
                 why = "there was no more free floor space next to this robot"
@@ -1880,6 +1893,8 @@ class PlaygroundSim(Sim):
                               "bodies": sorted(b for b, u in self.body_uid.items() if u == p.uid),
                               "lift": self.can_lift(p.uid) == "", "lift_why": self.can_lift(p.uid),
                               **({"at": self.obj_at(p.uid)} if p.uid == sel else {}),
+                              # a conveyor that runs (conveyor.py): its speed, which only the user sets
+                              **({"speed": CV.speed_of(p)} if CV.is_conveyor(p.item) else {}),
                               # an AI-made object (aimade.py) isn't in the page's library list: its own details
                               **({"ai": {"size": catalog.meta(p.item)["size"], "mass": catalog.meta(p.item)["mass"],
                                          "collision": "Simple shapes, made by AI", "thumb": f"/pg/thumb/{p.item}.png",
