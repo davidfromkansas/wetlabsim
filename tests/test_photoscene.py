@@ -595,3 +595,27 @@ def test_matching_things_are_made_once_and_copied(tmp_path, monkeypatch):
     assert b.counts["placed"] == 5 and b.counts["made"] == 3
     _, items, _ = PS.parse_plan(plan)
     assert items[-1]["w"] == "0.5" and [i["name"] for i in PS.SP.originals(items)] == ["Counter", "Microwave", "Mug"]
+
+
+def test_an_object_rebuilt_in_the_same_spot_replaces_the_old_one(tmp_path, monkeypatch):
+    """The compare round writes a microwave again where one stands but forgets to remove the old
+    one: the new one replaces it, so there aren't two microwaves inside each other."""
+    from playground import lookcheck as LC
+    from playground.sim import PlaygroundSim
+    s = PlaygroundSim(placed=[], stations=[])
+    b = _build(tmp_path, s)
+    micro = next(o for o in PS.parse_scene(PS.FAKE_SCENE)[1] if o["name"] == "Microwave")["block"]
+    answers = iter([f'SCORE: 6/10\nThe microwave door reads as solid.\n<scene title="additions" objects="1">{micro}</scene>',
+                    "SCORE: 9/10\nClose."])
+    real_ask = b._ask
+
+    def ask(text, effort, on_text=None, images=(), system=None):
+        if not images:
+            return real_ask(text, effort, on_text=on_text, images=images, system=system)
+        return next(answers)
+    monkeypatch.setattr(b, "_ask", ask)
+    monkeypatch.setattr(LC, "look_object", lambda b, o, ok: ok)
+    b._run()
+    assert b.phase == "done", b.error
+    assert sum(catalog.item(p.item)["label"] == "Microwave" for p in s.placed) == 1
+    assert sum(catalog.item(p.item)["label"] == "Counter" for p in s.placed) == 1

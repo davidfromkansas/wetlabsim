@@ -564,10 +564,34 @@ def _photo_edits(b, ans: str, ids: dict) -> int:
                 break
             got = b._make(o, look=False)
             if got:
+                for u in _same_spot(b, got):    # a rebuilt object whose old one wasn't removed
+                    s.remove(u)
+                    b.objects.remove(u)
                 had = len(b.objects)
                 b._put(got, b.offset)
                 done += len(b.objects) > had
     return done
+
+
+def _same_spot(b, o: dict) -> list[str]:
+    """The scene's objects standing where the new object `o` goes, at about its size: the model
+    rebuilt them without removing the old ones, so the new one replaces them (no two copies of a
+    fume hood inside each other)."""
+    s, (ox, oy) = b.sim, b.offset
+    x, y, z = o["x"] + ox, o["y"] + oy, o["z"]
+    w, d, h = (float(v) for v in o["size"])
+    out = []
+    for u in list(b.objects):
+        p = s.find(u)
+        meta = AI.meta(p.item) if p is not None and AI.is_ai(p.item) else None
+        if not meta:
+            continue
+        pw, pd, ph = (float(v) for v in meta["size"])
+        near = math.hypot(p.pos[0] - x, p.pos[1] - y) < 0.25 * min(w, d, pw, pd) + 0.03
+        alike = all(abs(a - c) <= 0.3 * max(a, c) for a, c in ((max(w, d), max(pw, pd)), (min(w, d), min(pw, pd)), (h, ph)))
+        if near and alike and abs(p.pos[2] - z) < 0.3 * max(h, ph):
+            out.append(u)
+    return out
 
 
 def _camera_edits(text: str) -> list[dict]:
