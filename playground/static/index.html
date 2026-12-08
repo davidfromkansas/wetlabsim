@@ -539,6 +539,7 @@ body.rclosed #right{display:none}
   /* the same 10px from the left edge, the bottom edge and each other */
   body.freeplay.robotsel .pips,body.freeplay.robotsel #sessNav.closed ~ #stage .pips{top:auto;bottom:10px;left:10px;flex-direction:row;align-items:flex-end;gap:10px}
   body.freeplay.robotsel .pip{width:220px}
+  body.freeplay.robotsel .pips.four .pip{width:min(180px,calc((100cqw - 60px) / 4))}
 }
 #axisGuide{top:auto;bottom:14px}
 #objDrawer{bottom:78px!important}
