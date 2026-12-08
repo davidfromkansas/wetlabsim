@@ -106,6 +106,40 @@ CHECKLISTS = {
         "Track light rail over the table",
         "Wooden floor (the playground floor is fine)",
     ],
+    "living": [
+        "Wooden room door in its frame on the left wall, it hinges open",
+        "Tall wooden display cabinet with glass doors that open",
+        "2 woven baskets in the cabinet's open lower shelves",
+        "Pale three-seat sofa with back cushions",
+        "2 matching wooden-frame armchairs with pale cushions",
+        "Wooden coffee table with 2 drawers that slide",
+        "Low wooden TV unit with 2 doors that hinge and 2 drawers that slide",
+        "Flat TV on the right wall",
+        "Wooden storage chest whose lid lifts",
+        "2 small round wooden side tables / stools",
+        "White bin with a wooden lid",
+        "Silver floor lamp",
+        "Framed picture on the back wall",
+        "Window / glass door with blind and sheer curtains",
+        "Pale rug under the coffee table",
+        "Wooden floor (the playground floor is fine)",
+    ],
+    "bedroom": [
+        "Wooden room door in its frame on the left wall, it hinges open",
+        "Tall wooden wardrobe: 2 doors that hinge open, 2 drawers below that slide",
+        "Woven laundry basket with a lid",
+        "Double bed with wooden frame and headboard, white duvet and 4 pillows",
+        "2 bedside tables, each with 2 drawers that slide",
+        "2 wall lamps above the bedside tables",
+        "Wooden chest at the foot of the bed, its lid lifts",
+        "Tall chest of drawers on the right wall, its drawers slide",
+        "Wooden desk with a drawer that slides, and a wooden chair",
+        "White bin with a wooden lid",
+        "Framed picture above the bed",
+        "Tall window with blind and sheer curtain",
+        "Pale rug under the bed",
+        "Wooden floor (the playground floor is fine)",
+    ],
 }
 
 JUDGE = """You judge how faithfully a physics scene rebuilds a reference photo. The first picture is the \
@@ -241,11 +275,16 @@ def main():
     ap.add_argument("--judge-model", default="claude-opus-5-5")
     ap.add_argument("--out", default=os.path.expanduser("~/wetlabsim-runs/photo-dec7"))
     ap.add_argument("--no-judge", action="store_true")
+    ap.add_argument("--where", choices=["local", "modal"], default="local",
+                    help="where Codex runs for a ChatGPT sign-in (modal = in Modal Sandboxes, as on the site)")
     ap.add_argument("--codex-login", help="use this Codex login file (e.g. ~/.codex/auth.json) as the ChatGPT "
                     "sign-in, live: a refreshed login is written back to it, so the two never split")
     a = ap.parse_args()
     if a.codex_login:
         use_codex_login(os.path.expanduser(a.codex_login))
+    if a.where == "modal":              # Codex runs in Modal Sandboxes, as on the site
+        from playground import scenegen as SG
+        SG.WHERE = "modal"
     if a.prompt:
         return prompt_eval(a)
 
