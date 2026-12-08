@@ -192,7 +192,7 @@ def test_an_object_that_never_passes_is_left_out(tmp_path, monkeypatch):
     assert b.phase == "done" and b.skipped == ["Mug"] and b.counts["placed"] == 2
 
 
-def test_an_inspection_problem_gets_one_fix_then_the_object_is_kept(tmp_path, monkeypatch):
+def test_an_inspection_problem_is_fixed_until_the_last_try_then_the_object_is_kept(tmp_path, monkeypatch):
     from playground.sim import PlaygroundSim
     monkeypatch.setattr(PS, "SPLIT", False)               # one answer for the whole scene
     s = PlaygroundSim(placed=[], stations=[])
@@ -208,7 +208,8 @@ def test_an_inspection_problem_gets_one_fix_then_the_object_is_kept(tmp_path, mo
     monkeypatch.setattr(b, "_ask", ask)
     b._run()
     assert b.phase == "done" and b.counts["placed"] == 1 and not b.skipped
-    assert b.counts["retries"] == 1 and len(asked) == 2 and "hollow" in asked[1]
+    tries = PS.MAX_TRIES
+    assert b.counts["retries"] == tries - 1 and len(asked) == tries and "hollow" in asked[1]
     assert "Kept the glass beaker" in b.thinking
 
 

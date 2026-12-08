@@ -1257,7 +1257,7 @@ class PhotoBuild(SG.Build):
     def _make(self, o: dict, look: bool = True) -> dict | None:
         """The object checked and tested (sent back to the model to fix, up to MAX_TRIES);
         `look`: then the look check of the object on its own (lookcheck.look_object)."""
-        inspected = False
+        standing = None             # the last version that stood and settled (its parts may not work)
         for k in range(MAX_TRIES):
             try:
                 xml = AI.clean(o["xml"])
@@ -1273,10 +1273,12 @@ class PhotoBuild(SG.Build):
                     AI.inspect(uid)        # doors and drawers move, containers hold, nothing falls through
                     return _looked(self, o, ok) if look else ok
                 except AI.Bad as e:
-                    if inspected:          # it stands and settles; one fix tried: keep it as it is
+                    # A door or drawer that doesn't work is fixed like anything else; only when the
+                    # last try still fails is the object kept as it is (it stands and settles).
+                    if k == MAX_TRIES - 1 or self.stop:
                         self._think(f"\n\n**Kept the {o['name'].lower()}** as it is: {e}")
                         return _looked(self, o, ok) if look else ok
-                    inspected, err = True, str(e)
+                    standing, err = ok, str(e)
             if k == MAX_TRIES - 1 or self.stop:
                 break
             self.counts["retries"] += 1
@@ -1290,6 +1292,9 @@ class PhotoBuild(SG.Build):
                 continue
             f = fixed_objs[0]
             o = {**o, "xml": f["xml"], "block": f["block"], "kind": f["kind"] or o["kind"]}
+        if standing is not None:    # a fix broke it: the one that stood is kept
+            self._think(f"\n\n**Kept the {o['name'].lower()}** that stood: its fix failed")
+            return _looked(self, o, standing) if look else standing
         self.skipped.append(o["name"])
         return None
 
