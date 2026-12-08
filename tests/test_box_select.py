@@ -66,8 +66,10 @@ def test_stations_go_with_their_tables_and_what_is_on_them():
     r = sim.edit_selection("duplicate", [on, loose], [a])
     assert len(r["stations"]) == 1 and len(r["objects"]) == 2     # the cube on the table and the loose one
     assert len(sim.stations) == 2 and len(sim.placed) == 4
-    r = sim.edit_selection("delete", [on, loose] + r["objects"], [a])
-    assert r["stations"] == [a] and len(r["objects"]) == 3
+    # remove the originals and the loose cube's copy; the cube on the copied table stays
+    loose_copy = next(u for u in r["objects"] if _obj(sim, u)["pos"][2] < st.top / 2)
+    r = sim.edit_selection("delete", [on, loose, loose_copy], [a])
+    assert r["stations"] == [a] and len(r["objects"]) == 2
     assert [s.uid for s in sim.stations] != [a] and len(sim.stations) == 1 and len(sim.placed) == 1
 
 
