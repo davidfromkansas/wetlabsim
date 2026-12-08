@@ -36,9 +36,9 @@ def test_one_arm_robot_has_a_front_camera():
     assert arm.P["cameras"]["front"] == st.prefix + "front"
     (x, y, z), (lx, ly, lz) = _cam_in_station(sim, st, st.prefix + "front")
     rx, ry = st.robot_xy
-    assert x < rx - 0.3 and abs(y - ry) < 0.01           # behind the robot
-    assert z > st.mount_z + 0.5                          # above its shoulder
-    assert lx > 0.7 and lz < -0.3                        # looking ahead across the table, and down
+    assert x < rx - 0.2 and y > ry + 0.4                 # behind the robot, off to its left
+    assert z > st.mount_z + 0.6                          # above its shoulder
+    assert lx > 0.5 and lz < -0.3                        # looking ahead across the table, and down
     cal = arm.calibration()
     assert cal["front"]["pose_frame"] == "base"
     assert sim._robot_info(st)["front_cam"] is True
@@ -54,8 +54,8 @@ def test_front_camera_follows_the_robot_to_the_end_of_its_table():
     sim.place_robot(uid, x, y, heading=st.yaw - math.pi / 2)
     st = sim.station(uid)
     (cx, cy, _), (lx, ly, _) = _cam_in_station(sim, st, st.prefix + "front")
-    assert cy > st.robot_xy[1] + 0.3                     # behind it, further off the table's end
-    assert ly < -0.7                                      # looking back along the table
+    assert cy > st.robot_xy[1] + 0.2                     # behind it, further off the table's end
+    assert ly < -0.5                                      # looking back along the table
 
 
 def test_front_camera_sees_an_incubator_the_overhead_misses():

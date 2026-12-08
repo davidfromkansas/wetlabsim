@@ -1161,17 +1161,19 @@ def overhead_pose(st: Station) -> tuple:
 
 
 FRONT_FOVY = 60            # degrees (vertical); the picture is 640 x 480
-FRONT_BACK = 0.45          # how far behind the robot's mount the front camera stands (m)
-FRONT_UP = 0.75            # and how high above the mount (m)
+FRONT_BACK = 0.35          # how far behind the robot's mount the front camera stands (m)
+FRONT_SIDE = 0.6           # how far off to the robot's left, so the arm isn't in the way (m)
+FRONT_UP = 0.9             # and how high above the mount (m)
 
 
 def front_pose(st: Station, top: float) -> tuple:
     """Where a one-arm robot's front camera stands and what it looks at: (position, target), in
-    the station's frame (x, y, z). Like the fixed "global" camera of AutoBio or DROID, it stands
-    behind and above the robot's shoulder and looks past the robot at its work area, so it sees
-    what the robot faces, out to the far end of its table (what the straight-down overhead
-    camera can miss). It looks toward the middle of the robot's table, or, with no table (or
-    the robot right over its middle), the way the robot faces."""
+    the station's frame (x, y, z). Like DROID's fixed external cameras, it stands behind the
+    robot and off to its left, above its shoulder, and looks past the robot at its work area,
+    so it sees what the robot faces out to the far end of its table (what the straight-down
+    overhead camera can miss) without the arm filling the picture. It looks toward the middle
+    of the robot's table, or, with no table (or the robot right over its middle), the way the
+    robot faces."""
     rx, ry = st.robot_xy
     mz = st.mount_z
     dx, dy = -rx, -ry                  # toward the table's middle (the station's origin)
@@ -1179,15 +1181,18 @@ def front_pose(st: Station, top: float) -> tuple:
     if st.bare or dist < 0.15:
         dx, dy, dist = math.cos(st.robot_turn), math.sin(st.robot_turn), 1.0
     ux, uy = dx / dist, dy / dist
-    if st.floor_arm:                   # a big arm's: further back and higher, as its reach is
-        back, z = st.floor_arm["base"] + FRONT_BACK, top + 0.5 * st.floor_arm["above"]
+    vx, vy = -uy, ux                   # the robot's left, as it faces its work
+    if st.floor_arm:                   # a big arm's: further back, aside and higher, as its reach is
+        k = st.floor_arm["gap"] / 0.55
+        back, side, z = st.floor_arm["base"], FRONT_SIDE + 1.2 * k, top + st.floor_arm["above"]
         ahead, tz = st.floor_arm["ahead"], top
     elif st.bare:                      # no table: a little ahead of the robot, below its mount
-        back, z, ahead, tz = FRONT_BACK, mz + FRONT_UP, 0.6, max(mz - 0.3, 0.0)
+        back, side, z, ahead, tz = FRONT_BACK, FRONT_SIDE, mz + FRONT_UP, 0.6, max(mz - 0.3, 0.0)
     else:
-        back, z = FRONT_BACK, max(mz, top) + FRONT_UP
+        back, side, z = FRONT_BACK, FRONT_SIDE, max(mz, top) + FRONT_UP
         ahead, tz = max(dist, 0.4), top
-    return ((rx - ux * back, ry - uy * back, z), (rx + ux * ahead, ry + uy * ahead, tz))
+    return ((rx - ux * back + vx * side, ry - uy * back + vy * side, z),
+            (rx + ux * ahead, ry + uy * ahead, tz))
 
 
 def _add_libero(world: mujoco.MjSpec, st: Station):
