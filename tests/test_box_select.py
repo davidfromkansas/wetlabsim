@@ -1,4 +1,5 @@
 """Box select in the playground: copying or removing several objects at once."""
+import numpy as np
 import pytest
 
 from playground.sim import PlaygroundSim, RobotError
@@ -63,8 +64,60 @@ def test_stations_go_with_their_tables_and_what_is_on_them():
     assert info["table"]["top"] == pytest.approx(st.top) and len(info["table"]["half"]) == 2
     # the cube on the table is copied once, with its station; the loose one beside itself
     r = sim.edit_selection("duplicate", [on, loose], [a])
-    assert len(r["stations"]) == 1 and r["objects"] != [] and len(r["objects"]) == 1
+    assert len(r["stations"]) == 1 and len(r["objects"]) == 2     # the cube on the table and the loose one
     assert len(sim.stations) == 2 and len(sim.placed) == 4
     r = sim.edit_selection("delete", [on, loose] + r["objects"], [a])
-    assert r["stations"] == [a] and len(r["objects"]) == 2
+    assert r["stations"] == [a] and len(r["objects"]) == 3
     assert [s.uid for s in sim.stations] != [a] and len(sim.stations) == 1 and len(sim.placed) == 1
+
+
+def _bases(sim):
+    return {r["id"]: r["base"] for r in sim.scene_info()["robots"]}
+
+
+def test_group_copy_is_rigid_and_clear_of_the_rest():
+    """A box over two robots (one moved off its table onto a stand, one with no table) and loose
+    objects: the copy is the same group, every piece moved by one step, and clear of a station
+    standing right beside it."""
+    sim = PlaygroundSim(stations=[])
+    a = sim.add_station("franka", (0, 0), 0.0, "table")
+    sim.placed = []
+    sim.rebuild()
+    st = sim.station(a)
+    sim.place_robot(a, x=st.pos[0] - 0.9, y=st.pos[1] + 0.3)          # off its table, on a steel stand
+    sim.place_robot(a, heading=0.35)
+    b = sim.add_station("ur5e", (st.pos[0] + 0.2, st.pos[1] - 1.3), 0.4, "bare")
+    on = sim.add("rubiks_cube", (st.pos[0] + 0.3, st.pos[1] + 0.1, st.top))
+    floor = sim.add("rubiks_cube", (st.pos[0] - 0.4, st.pos[1] - 0.9, 0.0))
+    sim.orient(floor, axis="z", degrees=30)
+    # a station right beside the group, where the old code put copies
+    other = sim.add_station("franka", (st.pos[0] + 2.6, st.pos[1]), 0.0, "table", starter=False)
+    sts0 = {u: (sim.station(u).pos, sim.station(u).yaw) for u in (a, b, other)}
+    objs0 = {u: _obj(sim, u) for u in (on, floor)}
+    base0 = _bases(sim)
+    r = sim.edit_selection("duplicate", [on, floor], [a, b])
+    assert len(r["stations"]) == 2 and len(r["objects"]) == 2
+    na, nb = r["stations"]
+    # one step for everything
+    step = np.subtract(sim.station(na).pos, sts0[a][0])
+    assert np.hypot(*step) > 0.5
+    assert np.subtract(sim.station(nb).pos, sts0[b][0]) == pytest.approx(step, abs=1e-6)
+    for u in (na, nb):
+        assert sim.station(u).yaw == pytest.approx(sts0[{na: a, nb: b}[u]][1])
+    assert sim.station(na).robot_at == st.robot_at and sim.station(na).robot_turn == st.robot_turn
+    base1 = _bases(sim)
+    for o, n in ((a, na), (b, nb)):
+        assert np.subtract(base1[n][:2], base0[o][:2]) == pytest.approx(step, abs=0.005)
+        assert base1[n][2] == pytest.approx(base0[o][2], abs=0.005)
+    copies = {(o["item"], round(o["pos"][2], 2)): o for o in (_obj(sim, u) for u in r["objects"])}
+    for u, o in objs0.items():
+        c = copies[(o["item"], round(o["pos"][2], 2))]
+        assert np.subtract(c["mid"][:2], o["mid"][:2]) == pytest.approx(step, abs=0.01)
+        assert c["euler"][2] == pytest.approx(o["euler"][2], abs=1)
+    # nothing else moved, and the copy is inside nothing
+    for u in (a, b, other):
+        assert sim.station(u).pos == sts0[u][0]
+    keys = {("object", u) for u in r["objects"]} | {(k, u) for u in r["stations"] for k in ("robot", "table")}
+    assert all(v <= 0.01 for v in sim._sunk(keys).values())
+    for u in r["stations"]:
+        assert not any(sim.station(other).claims(x, y) for x, y in sim.station(u).area_points())
