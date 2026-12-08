@@ -381,6 +381,7 @@ its authors; see `wetlabsim/assets/autobio/NOTICE.md`.
 | Pallet jack | Factory | ForgeCAD SimReady | [`manual_pallet_jack`](https://huggingface.co/datasets/ForgeCAD/simready-assets/tree/main/manual_pallet_jack) |
 | Pallet rack bay | Factory | ForgeCAD SimReady | [`pallet_rack_bay`](https://huggingface.co/datasets/ForgeCAD/simready-assets/tree/main/pallet_rack_bay) |
 | Roller conveyor | Factory | NVIDIA SimReady | [`conveyor_belt_a05`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/conveyor_belt_a05) |
+| Belt conveyor with scanner | Factory | NVIDIA SimReady | [`conveyor_belt_a61`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/conveyor_belt_a61) |
 | Factory workstation | Factory | NVIDIA SimReady | [`workstation_factory_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/workstation_factory_a01) |
 | Workbench with cabinet | Factory | NVIDIA SimReady | [`furniture_workbench_modular_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/furniture_workbench_modular_a01) |
 | Machine guard | Factory | NVIDIA SimReady | [`machineGuard_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/machineGuard_a01) |
