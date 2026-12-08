@@ -594,6 +594,11 @@ ROBOTS = [
      "reach_mm": 500, "payload_kg": 3, "joints": "29 + 2 × 7", "arms": 2, "thumb": "/pg/static/station_g1.png"},
     {"id": "rby1", "label": "RB-Y1 (wheeled humanoid)", "maker": "Rainbow Robotics", "gripper": "2 × two-finger",
      "reach_mm": 600, "payload_kg": 3, "joints": "2 wheels + 6 + 2 × 7 + 2", "arms": 2, "thumb": "/pg/static/station_rby1.png"},
+    # Robot dogs (NVIDIA SimReady's DEEP Robotics packages): no arm; they walk.
+    {"id": "lite3", "label": "DEEP Robotics Lite3 (robot dog)", "maker": "DEEP Robotics", "gripper": "no arm, walks",
+     "reach_mm": 0, "payload_kg": 5, "joints": 12, "arms": 0, "legged": True, "thumb": "/pg/static/station_lite3.png"},
+    {"id": "m20", "label": "DEEP Robotics Lynx M20 (wheeled robot dog)", "maker": "DEEP Robotics", "gripper": "no arm, walks and rolls",
+     "reach_mm": 0, "payload_kg": 15, "joints": 16, "arms": 0, "legged": True, "thumb": "/pg/static/station_m20.png"},
 ]
 
 # The arms from MuJoCo Menagerie (wetlabsim/menagerie_arms.py): figures from the makers' documents

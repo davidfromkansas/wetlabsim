@@ -209,7 +209,8 @@ class Robot:
         return self._cmd("/pose", {"pose": pose, "height": height, "turn": turn, "wait": wait})
 
     def stand(self):
-        """A humanoid: stop moving and stand where it is (or, crawling, stop where it is)."""
+        """A humanoid or a robot dog: stop moving and stand where it is (a humanoid crawling:
+        stop where it is)."""
         self._cmd("/stand", {})
 
     def get_lidar_points(self) -> np.ndarray:
@@ -217,6 +218,13 @@ class Robot:
         robot's frame)."""
         raw, _ = self._req("GET", "/lidar.npz", raw=True)
         return np.load(io.BytesIO(raw))["points"]
+
+    # ------------------------------------------------------------ a robot dog
+    def walk(self, vx: float = 0.0, vy: float = 0.0, yaw_rate: float = 0.0, seconds: float = 1.0,
+             wait: bool = True) -> dict:
+        """A robot dog: walk at vx forward and vy to the left (m/s; negative: back, right), turning
+        at yaw_rate (rad/s, counter-clockwise), for `seconds`, then stand still."""
+        return self._cmd("/walk", {"vx": vx, "vy": vy, "yaw_rate": yaw_rate, "seconds": seconds, "wait": wait})
 
     # ------------------------------------- a wheeled humanoid's base, torso and head
     def drive(self, vx: float = 0.0, yaw_rate: float = 0.0, seconds: float = 1.0, wait: bool = True) -> dict:

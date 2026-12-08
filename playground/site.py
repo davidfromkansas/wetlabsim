@@ -339,6 +339,42 @@ At the start of a run the robot stands still with the torso upright (all six tor
 `{ready_l}` and the right arm at `{ready_r}` (rad): elbows bent, grippers open and pointing
 forward and down, above the table and past its edge. Nothing is in a protective stop.
 """
+DOG_TEMPLATE = """# Site sheet: this installation
+
+What the datasheets can't tell you: how this particular robot is set up.
+
+## Where it is
+
+- {robot_name}, a robot dog with no arm. It is not mounted: it stands on its {feet} on the
+  floor, {facing}. DEEP Robotics' walking controller keeps it standing and balanced.
+- The body frame has its origin at the centre of the robot's body, about {height_cm:.0f} cm above
+  the floor while it stands, x forward, y to the robot's left, z up. The camera calibration is
+  in this frame, in metres. The frame moves with the robot when it walks or turns: after that,
+  {after} somewhere else in it.
+- {table_line}
+
+## Cameras
+
+{cameras}, 640 x 480, colour and depth (metres along the camera's z axis). The
+calibration is in `cameras.json`:
+
+{camera_lines}
+
+Poses are given in the body frame and use OpenCV camera axes (x right, y down, z forward);
+`rotation` maps camera coordinates into the body frame. The lenses have no distortion.
+
+## Start state
+
+At the start of a run the robot stands still in its standing pose, not walking and not in a
+protective stop.
+"""
+DOG = {"lite3": dict(robot_name="DEEP Robotics Lite3", feet="four feet", height_cm=34.5,
+                     cameras="One camera",
+                     camera_lines="- `front`: the depth camera in the robot's nose, looking forward and a little down."),
+       "m20": dict(robot_name="DEEP Robotics Lynx M20", feet="four wheeled feet", height_cm=57,
+                   cameras="Two cameras",
+                   camera_lines=("- `front`: in the front of the body, looking straight ahead.\n"
+                                 "- `rear`: in the back of the body, looking straight back."))}
 TABLES = {"table": "a heavy-duty packing table", "wetlab": "a stainless steel lab bench",
           "pallet": "a wooden pallet on the floor", "car": "a car body on stands, side on to the robot",
           "conveyor": "a roller conveyor section", "workbench": "a steel workbench",
@@ -430,6 +466,9 @@ def _bare_sheet(station: W.Station) -> str:
                          "fixed above the operator's side, looking down at the middle between the arms")
                 .replace("fixed at the operator's edge of the table, low down, looking across it",
                          "fixed at the operator's side, low down, looking across between the arms"))
+    if station.robot in DOG:
+        return DOG_TEMPLATE.format(**DOG[station.robot], facing="with nothing set out for it",
+                                   after="everything around it is", table_line="The floor is flat.")
     if station.robot in ("g1", "rby1"):
         fmt = lambda q: "[" + ", ".join(f"{v:.4g}" if station.robot == "rby1" else f"{v:g}" for v in q) + "]"
         if station.robot == "g1":
@@ -505,6 +544,16 @@ def _site_sheet(station: W.Station) -> str:
                                      where=" one at each side of the table's middle," if not moved else "",
                                      origin_at="the table top (the arm mounts)" if not moved else "its mount",
                                      table_line=line, ready="[" + ", ".join(f"{v:g}" for v in ready) + "]")
+    if station.robot in DOG:
+        dims = f"({max(tw, td) * 100:.0f} x {min(tw, td) * 100:.0f} cm, top {top * 100:.1f} cm above the floor)"
+        if not moved:
+            facing = f"facing the middle of one edge of {table}\n  {dims}"
+            line = (f"At the start the table's near edge is about {W.DOG_GAP:.1f} m in front of the body's centre "
+                    f"(x = {W.DOG_GAP:.1f} m).")
+        else:
+            facing = f"near {table} {dims}"
+            line = "Where the table is from here, find with the cameras."
+        return DOG_TEMPLATE.format(**DOG[station.robot], facing=facing, after="the table is", table_line=line)
     if station.robot in ("g1", "rby1"):
         fmt = lambda q: "[" + ", ".join(f"{v:.4g}" if station.robot == "rby1" else f"{v:g}" for v in q) + "]"
         if station.robot == "g1":

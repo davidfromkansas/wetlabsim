@@ -23,6 +23,7 @@ import numpy as np
 from . import scene as S
 from . import tasks as T
 from . import sonic as SO
+from . import dog as DG
 
 CTRL_DT = 0.008                # trajectory sample period (s)
 TRACKING_LIMIT = 0.25          # rad of joint tracking error before a protective stop
@@ -1671,6 +1672,249 @@ class Mobile(TwoArm):
         with self.lock:
             out["body"] = self.body_state()
         return out
+
+
+class Quadruped(Arm):
+    """A DEEP Robotics robot dog (the Lite3, the wheeled Lynx M20): no arms, a body on four legs
+    that its maker's walking controller (dog.py, DEEP Robotics' own policy) keeps standing and
+    walks. It takes what the dog's remote and SDK take: a velocity (forward, sideways, turning)
+    for some seconds, or stand still. It reports what the dog's SDK reports: its joints, its IMU
+    and the command it is following. If it tips over, it drops into DEEP Robotics' joint damping
+    mode (the legs go limp, slowly) and needs picking up (resetting)."""
+
+    # DEEP Robotics' posture check (Lite3_rl_deploy rl_control_state_onnx.hpp): roll past 30
+    # degrees or pitch past 45 degrees and the controller lets go. The M20's deploy code has the
+    # check switched off; its body tipping past 60 degrees counts as a fall here.
+    POSTURE = {"lite3": (30.0, 45.0), "m20": (60.0, 60.0)}
+    # Joint damping mode's gain (its swing_leg_kd: Lite3 2.5, M20 4 on the legs and 1 on the wheels).
+    DAMPING = {"lite3": np.full(12, 2.5), "m20": np.array([4.0, 4.0, 4.0, 1.0] * 4)}
+
+    def __init__(self, sim: "Sim", robot: str, prefix: str = "", uid: str = "robot",
+                 world_cameras: str | None = None):
+        super().__init__(sim, robot, prefix, uid, world_cameras)
+        self.walker = DG.Walker(self.robot)
+        self.dog = S.DOGS[self.robot]
+        self.fallen = ""
+        self.has_ft = False
+        self.sensors = ()
+
+    def _index(self):
+        m, pre = self.sim.m, self.prefix
+        sp = self.walker.s
+        self.base_body = self.frame_body = m.body(pre + self.dog["body"]).id
+        self.bodies = {b for b in range(m.nbody) if self._in_subtree(b, self.base_body)}
+        self.free_jnt = m.body_jntadr[self.base_body]
+        self.free_qadr = m.jnt_qposadr[self.free_jnt]
+        self.free_dadr = m.jnt_dofadr[self.free_jnt]
+        self.own_joints = [m.joint(j).name for j in range(m.njnt)
+                           if m.jnt_bodyid[j] in self.bodies and j != self.free_jnt]
+        self.leg_qadr = np.array([m.joint(pre + n).qposadr[0] for n in sp.joints])
+        self.leg_dadr = np.array([m.joint(pre + n).dofadr[0] for n in sp.joints])
+        self.leg_act = np.array([next(a for a in range(m.nu) if m.actuator_trnid[a, 0] == m.joint(pre + n).id)
+                                 for n in sp.joints])
+        self.tau_lo, self.tau_hi = m.actuator_ctrlrange[self.leg_act].T.copy()
+        q, g, a = self.dog["imu"]
+        self.imu = {"quat": pre + q, "gyro": pre + g, "acc": pre + a}
+        # No arm: the arm interface's arrays are empty.
+        self.n_arm = 0
+        self.arm_qadr = self.arm_dadr = self.arm_act = np.zeros(0, int)
+        self.joint_lo = self.joint_hi = self.ready_q = np.zeros(0)
+        self.P["arm_joints"] = []
+        self._next_policy = None
+
+    def reset_pose(self):
+        d, m = self.sim.d, self.sim.m
+        a = self.free_qadr
+        d.qpos[a:a + 7] = m.qpos0[a:a + 7]
+        d.qvel[self.free_dadr:self.free_dadr + 6] = 0
+        d.qpos[self.leg_qadr] = self.walker.s.default
+        d.qvel[self.leg_dadr] = 0
+        d.ctrl[self.leg_act] = 0
+
+    def reset_state(self):
+        self.motion = None
+        self.mode = "running"
+        self.stop_reason = ""
+        self.fallen = ""
+        self.walker.reset()
+        self._next_policy = None
+        self.events = []
+        self.state_log = []
+        self.recording_from = self.sim.d.time
+
+    _start_frame = Humanoid._start_frame
+
+    def snapshot(self) -> dict:
+        # The body's pose relative to where the robot was put down (as a humanoid's), its joints.
+        d = self.sim.d
+        a = self.free_qadr
+        p0, q0 = self._start_frame()
+        qi = np.zeros(4)
+        mujoco.mju_negQuat(qi, q0)
+        rel_q = np.zeros(4)
+        mujoco.mju_mulQuat(rel_q, qi, d.qpos[a + 3:a + 7])
+        rel_p = mat_from_quat(q0).T @ (d.qpos[a:a + 3] - p0)
+        return {"base": (rel_p, rel_q), "legs": d.qpos[self.leg_qadr].copy()}
+
+    def restore(self, snap: dict):
+        d = self.sim.d
+        if "base" in snap:
+            a = self.free_qadr
+            p0, q0 = self._start_frame()
+            rel_p, rel_q = snap["base"]
+            d.qpos[a:a + 3] = p0 + mat_from_quat(q0) @ rel_p
+            q = np.zeros(4)
+            mujoco.mju_mulQuat(q, q0, rel_q)
+            d.qpos[a + 3:a + 7] = q
+            d.qpos[self.leg_qadr] = snap["legs"]
+
+    # ------------------------------------------------------------- control
+    def _tipped(self) -> str:
+        """Why the dog has fallen ("" while upright): DEEP Robotics' posture check."""
+        w, x, y, z = self.sim.d.sensor(self.imu["quat"]).data
+        roll = np.degrees(np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)))
+        pitch = np.degrees(np.arcsin(np.clip(2 * (w * y - z * x), -1, 1)))
+        rmax, pmax = self.POSTURE[self.robot]
+        if abs(roll) > rmax or abs(pitch) > pmax:
+            return f"the robot fell over (body tipped {abs(roll):.0f} degrees sideways, {abs(pitch):.0f} forward/back)"
+        return ""
+
+    def _control(self):
+        d = self.sim.d
+        q, dq = d.qpos[self.leg_qadr], d.qvel[self.leg_dadr]
+        if self.fallen:
+            tau = -self.DAMPING[self.robot] * dq          # joint damping mode
+        else:
+            if self._next_policy is None or d.time + 1e-9 >= self._next_policy:
+                self._next_policy = (self._next_policy or d.time) + self.walker.s.period
+                reason = self._tipped()
+                if reason:
+                    self.fallen = reason
+                    self.mode, self.stop_reason = "protective_stop", reason
+                    self.walker.cmd[:] = 0
+                    if self.motion is not None:
+                        self.motion.result = "protective_stop: " + reason
+                        self.motion.done.set()
+                        self.motion = None
+                    self.log_event("protective_stop", reason=reason)
+                    d.ctrl[self.leg_act] = 0
+                    return
+                mo = self.motion
+                if mo is not None and d.time - mo.t0 >= mo.times[-1]:
+                    self.walker.cmd[:] = 0
+                    mo.result = "done"
+                    mo.done.set()
+                    self.motion = None
+                self.walker.step(d.sensor(self.imu["gyro"]).data, d.sensor(self.imu["quat"]).data, q, dq)
+            tau = self.walker.torques(q, dq)
+        d.ctrl[self.leg_act] = np.clip(tau, self.tau_lo, self.tau_hi)
+
+    # ------------------------------------------------------------ commands
+    def walk(self, vx=0.0, vy=0.0, yaw_rate=0.0, seconds=1.0) -> Motion:
+        """Walk at vx forward and vy to the left (m/s), turning at yaw_rate (rad/s,
+        counter-clockwise) for some seconds, then stand still: the dog's velocity command."""
+        cmd = np.array([vx, vy, yaw_rate], float)
+        lim = self.walker.s.max_cmd
+        if np.any(np.abs(cmd) > lim + 1e-9):
+            raise RobotError(f"too fast: at most {lim[0]} m/s forward or back, {lim[1]} m/s sideways "
+                             f"and {lim[2]} rad/s turning")
+        seconds = float(seconds)
+        if not 0 < seconds <= 60:
+            raise RobotError("seconds must be between 0 and 60")
+        with self.lock:
+            self._check_standing()
+            if self.motion is not None:
+                self.motion.result = "replaced by a new command"
+                self.motion.done.set()
+            self.walker.cmd[:] = cmd
+            mo = Motion(self.sim.d.time, np.array([0.0, seconds]), np.zeros((2, 0)))
+            self.motion = mo
+            self.log_event("command", kind="walk", seconds=round(seconds, 3), target=cmd.round(3).tolist())
+            return mo
+
+    def _check_standing(self):
+        if self.fallen:
+            raise RobotError(f"{self.fallen}; it needs to be picked up (reset the robot)")
+
+    def stand(self):
+        """Stop walking: stand still where it is."""
+        with self.lock:
+            self.walker.cmd[:] = 0
+            if self.motion is not None:
+                self.motion.result = "stopped"
+                self.motion.done.set()
+                self.motion = None
+            self.log_event("command", kind="stand")
+
+    def stop(self):
+        self.stand()
+
+    def unlock(self):
+        self._check_standing()
+        with self.lock:
+            self.mode, self.stop_reason = "running", ""
+
+    def _no_arm(self, *a, **k):
+        raise RobotError("this robot is a dog with no arm or gripper: it walks (walk, stand) and looks "
+                         "with its cameras")
+
+    move_l = move_j = move_j_ik = gripper_move = zero_ft = _no_arm
+
+    # ------------------------------------------------------------- sensors
+    def gripper_status(self):
+        return None
+
+    def body_state(self) -> dict:
+        d = self.sim.d
+        w, x, y, z = d.sensor(self.imu["quat"]).data
+        rpy = [np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)),
+               np.arcsin(np.clip(2 * (w * y - z * x), -1, 1)),
+               np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))]
+        return {
+            "joint_names": self.walker.s.joints,
+            "joint_positions": d.qpos[self.leg_qadr].round(4).tolist(),
+            "joint_velocities": d.qvel[self.leg_dadr].round(3).tolist(),
+            "joint_torques": d.ctrl[self.leg_act].round(2).tolist(),
+            "imu": {"roll_pitch_yaw": np.round(rpy, 4).tolist(),
+                    "gyroscope": d.sensor(self.imu["gyro"]).data.round(4).tolist(),
+                    "accelerometer": d.sensor(self.imu["acc"]).data.round(3).tolist()},
+            "velocity_command": self.walker.cmd.round(3).tolist(),
+            "walking": self.motion is not None,
+            "fallen": bool(self.fallen),
+        }
+
+    def state(self) -> dict:
+        with self.lock:
+            d = self.sim.d
+            return {"time": round(d.time, 4), "mode": self.mode, "protective_stop_reason": self.stop_reason,
+                    "moving": self.motion is not None, "body": self.body_state(),
+                    "realtime_factor": round(self.sim.rt_factor, 3)}
+
+    def calibration(self) -> dict:
+        """The cameras' intrinsics and their poses in the body frame (OpenCV axes)."""
+        m = self.sim.m
+        with self.lock:
+            d = mujoco.MjData(m)
+            d.qpos[:] = self.sim.d.qpos
+        mujoco.mj_forward(m, d)
+        bp, bR = d.xpos[self.frame_body], d.xmat[self.frame_body].reshape(3, 3)
+        out = {}
+        for name, cam in self.P["cameras"].items():
+            if name == "side":
+                continue
+            cid = m.camera(cam).id
+            f = (CAM_H / 2) / np.tan(np.deg2rad(m.cam_fovy[cid]) / 2)
+            Rw = d.cam_xmat[cid].reshape(3, 3) @ np.diag([1.0, -1.0, -1.0])
+            pw = d.cam_xpos[cid]
+            out[name] = {"intrinsics": {"fx": f, "fy": f, "cx": CAM_W / 2, "cy": CAM_H / 2,
+                                        "width": CAM_W, "height": CAM_H, "distortion": [0, 0, 0, 0, 0]},
+                         "pose_frame": "body", "position": (bR.T @ (pw - bp)).round(5).tolist(),
+                         "rotation": (bR.T @ Rw).round(6).tolist(), "depth_units": "metres along the camera z axis"}
+        return out
+
+    def base_tf(self):
+        d = self.sim.d
+        return d.xpos[self.base_body].copy(), d.xmat[self.base_body].reshape(3, 3).copy()
 
 
 class RobotView:

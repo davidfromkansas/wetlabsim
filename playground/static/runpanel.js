@@ -113,6 +113,8 @@ const robotBase = (uid) => `/s/${SID}/st/${uid}`;
 const popCams = (uid) => {
   const robot = ((S.scene && S.scene.robots || []).find(r => r.id === uid) || {}).robot;
   const two = robot === 'aloha' || robot === 'fr3_duo' || robot === 'g1' || robot === 'rby1';
+  if (robot === 'lite3') return [['rpSide', 'side', 'Scene'], ['rpOver', 'front', 'Front camera']];      // a robot dog
+  if (robot === 'm20') return [['rpSide', 'side', 'Scene'], ['rpOver', 'front', 'Front camera'], ['rpRear', 'rear', 'Rear camera']];
   return [['rpSide', 'side', 'Scene'],
           robot === 'fr3_duo' || robot === 'g1' || robot === 'rby1' ? ['rpOver', 'head', 'Head camera'] : ['rpOver', 'overhead', 'Overhead camera'],
           ...(two ? [['rpWristL', 'left_wrist', 'Left wrist camera'], ['rpWristR', 'right_wrist', 'Right wrist camera']]

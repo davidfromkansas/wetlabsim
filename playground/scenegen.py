@@ -262,8 +262,10 @@ def parse_json(text: str) -> dict:
 
 # ------------------------------------------------------------------ what the model is told
 def _robots_text() -> str:
-    return "\n".join(f"- {r['id']}: {r['label']} by {r['maker']}, {r.get('arms', 1)} arm(s), reach "
-                     f"{r['reach_mm']} mm, payload {r['payload_kg']} kg" for r in catalog.robots())
+    return "\n".join(f"- {r['id']}: {r['label']} by {r['maker']}, "
+                     + (f"a robot dog with no arm (it walks), carries up to {r['payload_kg']} kg" if r.get("legged") else
+                        f"{r.get('arms', 1)} arm(s), reach {r['reach_mm']} mm, payload {r['payload_kg']} kg")
+                     for r in catalog.robots())
 
 
 def _catalog_rows() -> list[dict]:

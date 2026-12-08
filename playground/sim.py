@@ -20,7 +20,7 @@ from PIL import Image
 
 from wetlabsim import scene as WS
 from wetlabsim import tasks as WT
-from wetlabsim.sim import Arm, Humanoid, Mobile, RobotError, Sim, TwoArm
+from wetlabsim.sim import Arm, Humanoid, Mobile, Quadruped, RobotError, Sim, TwoArm
 
 from . import catalog, tron
 from . import libero as LB
@@ -135,6 +135,8 @@ class PlaygroundSim(Sim):
     @staticmethod
     def _arm_class(robot: str):
         P = WS.ROBOTS[robot]
+        if P.get("legged"):
+            return Quadruped
         return Humanoid if P.get("humanoid") else Mobile if P.get("mobile") else TwoArm if P.get("sides") else Arm
 
     def station(self, uid: str | None = None) -> W.Station | None:
@@ -1230,7 +1232,7 @@ class PlaygroundSim(Sim):
         line up one for one). Call with the lock held."""
         a, b = self.arm_of(src_uid), self.arm_of(dst_uid)
         m, d = self.m, self.d
-        if isinstance(a, (Humanoid, Mobile)):      # it stands by itself: its pose relative to where it was put down
+        if isinstance(a, (Humanoid, Mobile, Quadruped)):      # it stands by itself: its pose relative to where it was put down
             b.restore(a.snapshot())
             return
         for ja, jb in zip(a.own_joints, b.own_joints):
@@ -2070,7 +2072,7 @@ class PlaygroundSim(Sim):
                     bp = self.d.xpos[a.base_body].copy()
                     if a.robot == "fr3_duo":   # its origin stands 20 cm above the table, on its riser
                         bp[2] -= WS.FR3_DUO_ORIGIN_HEIGHT
-                    elif isinstance(a, (Humanoid, Mobile)):   # it stands on the floor: the ring at its feet
+                    elif isinstance(a, (Humanoid, Mobile, Quadruped)):   # it stands on the floor: the ring at its feet
                         bp[2] = 0.0
                     out.append({"type": "cylinder", "size": [0.17, 0.002, 0], "pos": [bp[0], bp[1], bp[2] + 0.002],
                                 "yaw": 0.0, "rgba": [0.15, 0.45, 0.95, 0.55]})

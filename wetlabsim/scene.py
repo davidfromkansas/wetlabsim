@@ -545,6 +545,23 @@ ROBOTS = {
         "cameras": {"head": "head", "left_wrist": "wrist_cam_left", "right_wrist": "wrist_cam_right",
                     "side": "side"},      # the station's audience camera (people only)
     },
+    # DEEP Robotics' robot dogs, from their SimReady packages on NVIDIA SimReady Central with
+    # their maker's MJCF (playground/tools/convert_simready_dog.py; assets/deep_robotics_*).
+    # No arms: the AI walks them with DEEP Robotics' own walking controller (wetlabsim/dog.py),
+    # giving a velocity (forward, sideways, turning) as the dogs' remote and SDK do, and sees
+    # with the dog's own cameras. Lite3: a 12 kg four-legged dog with a depth camera in its nose.
+    "lite3": {
+        "name": "DEEP Robotics Lite3", "gripper": "none (a walking robot)", "legged": True,
+        "mount_quat": "1 0 0 0",       # the model's +x is forward, as the station's robot faces
+        "cameras": {"front": "front", "side": "side"},   # side: the station's audience camera
+    },
+    # Lynx M20: a 35 kg dog with a wheel on each foot (it drives on them and walks with them),
+    # a wide-angle camera at each end.
+    "m20": {
+        "name": "DEEP Robotics Lynx M20", "gripper": "none (a walking robot)", "legged": True,
+        "mount_quat": "1 0 0 0",
+        "cameras": {"front": "front", "rear": "rear", "side": "side"},
+    },
 }
 # The single arms from MuJoCo Menagerie (wetlabsim/menagerie_arms.py), each on its table.
 from . import menagerie_arms as _MA  # noqa: E402
@@ -967,6 +984,103 @@ def _rby1(world, mount_site="robot_mount", prefix=""):
                          objtype=mujoco.mjtObj.mjOBJ_SITE, objname=f"{prefix}{side}_ft")
 
 
+# DEEP Robotics' dogs (see ROBOTS): each one's model file, its body (the free-floating root),
+# where it starts (m, the body's height standing in its walking stance), and its cameras: name,
+# the body's site (or a position on the body), where it looks, its vertical field of view (deg).
+DOGS = {
+    "lite3": {"dir": "deep_robotics_lite3", "xml": "Lite3.xml", "body": "TORSO", "height": 0.34,
+              "imu": ("TORSO_site_quat", "imu_gyro", "imu_acc"),
+              # The Intel RealSense D435i in the nose, where DEEP Robotics' MJCF puts it (its site
+              # "depth_camera_site": 20 degrees down), at the MJCF's own field of view.
+              "cameras": [("front", "depth_camera_site", None, 58.0)]},
+    # The M20's two wide-angle cameras, at the MJCF's "front_camera" and "rear_camera" mounts
+    # (DEEP Robotics' frames; they give no direction or field of view): level, looking ahead and
+    # behind; 90 degrees is ours.
+    "m20": {"dir": "deep_robotics_m20", "xml": "M20.xml", "body": "base_link", "height": 0.57,
+            "imu": ("base_quat", "imu_gyro", "imu_acc"),
+            "cameras": [("front", "front_camera", (1.0, 0.0, 0.0), 90.0),
+                        ("rear", "rear_camera", (-1.0, 0.0, 0.0), 90.0)]},
+}
+
+
+def _dog(world, robot: str, mount_site="robot_mount", prefix=""):
+    """A DEEP Robotics dog: its maker's MJCF (unchanged file) standing on the floor at the mount,
+    in the colours of its SimReady package. Set here with MjSpec: the MJCF's grey meshes swapped
+    for the SimReady ones (simready/visuals.json), its own scene (floor, light, viewing cameras)
+    left out, its cameras, an IMU set (orientation, gyro, accelerometer at its IMU site), and the
+    robot material's contact properties on its shapes."""
+    import json as _json
+    cfg = DOGS[robot]
+    d = ASSETS / cfg["dir"]
+    spec = mujoco.MjSpec.from_file(str(d / cfg["xml"]))
+    for k in list(spec.keys):
+        spec.delete(k)
+    for c in list(spec.cameras):
+        spec.delete(c)
+    for g in list(spec.geoms):
+        if g.parent.name == "world" or not g.parent.name:
+            spec.delete(g)              # the MJCF's own floor
+        elif not (g.contype or g.conaffinity):
+            spec.delete(g)              # its plain visual meshes (the SimReady ones go in below)
+        else:
+            _set_material(g, "robot")
+            g.group = 3                 # collision shapes out of view, as in MuJoCo Menagerie's models
+    for li in list(spec.lights):
+        spec.delete(li)
+    used = {g.meshname for g in spec.geoms if g.type == mujoco.mjtGeom.mjGEOM_MESH}
+    for m in list(spec.meshes):
+        if m.name not in used:
+            spec.delete(m)
+    for t in list(spec.textures):
+        spec.delete(t)
+    for mt in list(spec.materials):
+        if mt.name not in ("collision_material",):
+            spec.delete(mt)
+    for s in list(spec.sensors):
+        spec.delete(s)
+    spec.meshdir = ""
+    for m in spec.meshes:
+        m.file = str(d / m.file)
+    mats = {}
+    for v in _json.loads((d / "simready" / "visuals.json").read_text()):
+        key = tuple(v["rgba"]) + (v["roughness"], v["metallic"])
+        if key not in mats:
+            mats[key] = f"dog_c{len(mats)}"
+            spec.add_material(name=mats[key], rgba=v["rgba"], specular=0.5 if v["metallic"] < 0.5 else 0.8,
+                              shininess=max(0.0, 1 - v["roughness"]), reflectance=0.1 * v["metallic"])
+        name = "simready_" + v["mesh"][:-4]
+        # (a body's mass is its <inertial>: a visual mesh's own volume doesn't count)
+        spec.add_mesh(name=name, file=str(d / "simready" / v["mesh"]), inertia=mujoco.mjtMeshInertia.mjMESH_INERTIA_SHELL)
+        spec.body(v["body"]).add_geom(type=mujoco.mjtGeom.mjGEOM_MESH, meshname=name, material=mats[key],
+                                      contype=0, conaffinity=0, group=2)
+    body = spec.body(cfg["body"])
+    body.pos = [0, 0, cfg["height"]]
+    sites = {s.name: s for s in spec.sites}
+    for st in spec.sites:       # the maker's marker sites stay out of view, like our own
+        st.group = 5
+    for name, site, look, fovy in cfg["cameras"]:
+        st = sites[site]
+        cam = body.add_camera(name=name, pos=list(st.pos), fovy=fovy)
+        cam.alt.type = mujoco.mjtOrientation.mjORIENTATION_XYAXES
+        if look is None:     # the site is the camera's optical frame (MuJoCo's: looking along -z)
+            cam.alt.xyaxes = list(st.alt.xyaxes)
+        else:
+            cam.alt.xyaxes = _look_xyaxes(look, np.cross([0, 0, 1.0], look) * -1)
+    quat, gyro, acc = cfg["imu"]
+    imu = next(s for s in spec.sites if s.name == "imu_site")
+    spec.add_sensor(name=quat, type=mujoco.mjtSensor.mjSENS_FRAMEQUAT, objtype=mujoco.mjtObj.mjOBJ_BODY,
+                    objname=cfg["body"])
+    spec.add_sensor(name=gyro, type=mujoco.mjtSensor.mjSENS_GYRO, objtype=mujoco.mjtObj.mjOBJ_SITE, objname=imu.name)
+    spec.add_sensor(name=acc, type=mujoco.mjtSensor.mjSENS_ACCELEROMETER, objtype=mujoco.mjtObj.mjOBJ_SITE,
+                    objname=imu.name)
+    _match_options(spec, world=world)
+    site = world.site(mount_site)
+    frame = world.worldbody.add_frame(pos=list(site.pos), quat=list(site.quat))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        world.attach(spec, frame=frame, prefix=prefix)
+
+
 SIDE_PROFILES = {"aloha": lambda side: aloha_side(side), "fr3_duo": lambda side: fr3_duo_side(side),
                  "g1": lambda side: g1_side(side), "rby1": lambda side: rby1_side(side)}
 
@@ -1297,6 +1411,8 @@ def add_robot(world, robot: str, mount: str = "robot_mount", prefix: str = ""):
         return _big_arm(world, robot, mount, prefix)
     if robot == "rby1":
         return _rby1(world, mount, prefix)
+    if robot in DOGS:
+        return _dog(world, robot, mount, prefix)
     if robot in _MA.ARMS:
         return _MA.build(world, robot, mount, prefix)
     ft_site = _franka(world, mount, prefix) if robot == "franka" else _ur5e(world, mount, prefix)
@@ -1320,7 +1436,7 @@ def profile_for(robot: str, prefix: str = "", world_cameras: str | None = None) 
     if not prefix and world_cameras is None:
         return P
     wc = prefix if world_cameras is None else world_cameras
-    if "sides" in ROBOTS[robot]:        # a two-arm robot's cameras come with it (under its prefix)
+    if "sides" in ROBOTS[robot] or ROBOTS[robot].get("legged"):   # its cameras come with it (under its prefix)
         wc = prefix
     for k in ("arm_joints", "arm_actuators"):
         if k in P:
