@@ -1361,9 +1361,13 @@ view.addEventListener('mousedown', async (e) => {
     return;
   }
   drag = {x: e.clientX, y: e.clientY, btn: e.button, shift: e.shiftKey, moved: false, p0: p, obj: null};
-  if (e.button === 0 && !S.armed && S.scene && !S.scene.locked) {
+  // Only an object that is already selected can be dragged. The first click on an object just
+  // selects it, and dragging from an unselected object turns the view like dragging empty floor,
+  // so a stray grab doesn't move things.
+  const was = S.sel;
+  if (e.button === 0 && !S.armed && S.scene && !S.scene.locked && was && was !== 'robot') {
     const hit = await api('/pg/pick', {u: p.u, v: p.v});
-    if (drag && hit.kind === 'object' && hit.removable) drag.obj = hit;
+    if (drag && hit.kind === 'object' && hit.removable && hit.uid === was) drag.obj = hit;
   }
 });
 window.addEventListener('mousemove', (e) => {
