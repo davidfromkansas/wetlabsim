@@ -61,6 +61,28 @@ def split_items(items: list[dict], per: int = 3, most: int = 14) -> list[list[di
     return [g for g in (big[k::n] for k in range(n)) if g]
 
 
+def parts_on(items: list[dict], name: str, margin: float = 0.08) -> list[str]:
+    """Names of the other plan items standing on or set into item `name` (their centre inside its
+    footprint): they are built as separate objects, so its builder and look check must leave them out."""
+    me = next((i for i in items if i.get("name") == name), None)
+    if not me:
+        return []
+    x, y, yaw = _f(me.get("x")), _f(me.get("y")), math.radians(_f(me.get("yaw")))
+    hw, hd = _f(me.get("w")) / 2 + margin, _f(me.get("d")) / 2 + margin
+    c, s = math.cos(yaw), math.sin(yaw)
+    out = []
+    for i in items:
+        if i is me or not i.get("name"):
+            continue
+        dx, dy = _f(i.get("x")) - x, _f(i.get("y")) - y
+        u, v = c * dx + s * dy, -s * dx + c * dy
+        small = max(_f(i.get("w")), _f(i.get("d"))) <= max(hw, hd) * 2 and _f(i.get("h")) < _f(me.get("h")) + 1
+        above = _f(i.get("z")) >= _f(me.get("z")) + 0.5 * _f(me.get("h"))
+        if abs(u) <= hw and abs(v) <= hd and small and above and not re.search(r"\bwall", i["name"], re.I):
+            out.append(i["name"])
+    return out
+
+
 def _f(v) -> float:
     try:
         x = float(v)

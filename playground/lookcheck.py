@@ -28,6 +28,7 @@ import threading
 import mujoco
 from PIL import Image
 
+from . import sceneplan as SP
 from . import aimade as AI
 from . import catalog
 
@@ -214,6 +215,10 @@ def look_object(b, o: dict, ok: dict) -> dict:
     cur_o, cur_ok = o, ok
     scene = getattr(b, "prompt", "") or getattr(b, "note", "")
     scene_line = f"\nIt is for this scene: {scene[:300]}" if scene else ""
+    on = SP.parts_on(getattr(b, "plan_items", None) or [], o["name"])
+    if on:
+        scene_line += ("\nThese stand on, in or above it and are separate objects, so it must NOT include them "
+                       "(leave their space): " + ", ".join(on) + ".")
     fixes = 0
     while not b.stop:
         last = fixes >= OBJECT_FIXES

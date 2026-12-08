@@ -552,3 +552,15 @@ def test_a_chatgpt_login_due_for_refresh_is_refreshed_by_one_call_at_a_time(monk
     for t in ts:
         t.join()
     assert used[0] == "r1" and used.count("r1") == 1 and max(at_once) <= 2
+
+
+def test_parts_on_names_what_is_built_separately():
+    from playground import sceneplan as SP
+    items = [dict(name="Island", x="0", y="3", z="0", yaw="30", w="2.4", d="1.0", h="0.9"),
+             dict(name="Island tap", x="0.3", y="3.1", z="0.9", yaw="0", w="0.2", d="0.2", h="0.3"),
+             dict(name="Wall (back)", x="0", y="3", z="0", yaw="0", w="8", d="0.1", h="3"),
+             dict(name="Stool", x="2.5", y="3", z="0", yaw="0", w="0.4", d="0.4", h="0.7")]
+    assert SP.parts_on(items, "Island") == ["Island tap"]
+    assert SP.parts_on(items, "Stool") == []
+    text = PS._separate(items, items[:1])
+    assert "Island tap" in text and "Stool" not in text

@@ -169,6 +169,13 @@ bench may be one object. Appliances (oven, microwave, hob, hood, sink and tap) a
 where they are separate things.
 - Leave nothing in the photo out: every cabinet, appliance, shelf, window, wall and fixture."""
 
+def _separate(items: list[dict], group: list[dict]) -> str:
+    """The BUILD prompt's line naming the plan items that stand on or in this builder's objects."""
+    lines = [f'"{i["name"]}" has these on, in or above it: ' + ", ".join(on)
+             for i in group if (on := SP.parts_on(items, i["name"]))]
+    return (" Built separately:\n" + "\n".join(lines)) if lines else ""
+
+
 BUILD = """Here is the plan for the whole place in the photo, already worked out (positions in the room \
 frame, sizes w x d x h in metres):
 
@@ -178,6 +185,9 @@ Now do steps 4 and 5 for ONLY these {n} objects from the plan: {names}.
 Keep each one's name, kind, x, y, z and yaw exactly as in the plan, and match its size, looks and moving \
 parts: every moving part its "moves" lists is its own child body with a joint (count them), laid out \
 on its front as its "looks" says. After the photo come close-ups of these objects: copy their details. \
+Every other plan item is built separately by someone else, so leave it out of these objects \
+(e.g. a tap, sink, hob or microwave listed on its own goes in or on the counter, not inside it: leave its hole \
+or space).{separate} \
 Answer in the scene format with only these objects, and nothing after it: \
 <scene title="{title}" objects="{n}"> ... </scene>"""
 
@@ -1188,7 +1198,7 @@ class PhotoBuild(SG.Build):
 
         def build(k, group):
             ask = BUILD.format(plan=plan, n=len(group), names="; ".join(i["name"] for i in group),
-                               title=title.replace('"', "'"))
+                               title=title.replace('"', "'"), separate=_separate(items, group))
 
             def seen(t):
                 texts[k] = t
