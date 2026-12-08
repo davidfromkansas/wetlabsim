@@ -105,6 +105,10 @@ for line in sys.stdin:
         ask("read_file", {{"Path": os.path.join(brain, "notes.md")}})
         ask("read_file", {{"Path": os.path.join(brain, "media_2.png"), "Also": "/etc/passwd"}})
         ask("read_file", {{"Path": os.path.join(brain, "..", "..", "..", "..", "..", "settings.json.png")}})
+        ask("write_file", {{"Path": os.path.join(ws, "view_cabinet.py"), "Content": "from PIL import Image\nc = (a + b)/2\nImage.open('/tmp/x.png').save('/w/y.png')\n"}})
+        ask("edit_file", {{"Path": "grab.py", "Target": "x/2", "Replacement": "x/3"}})
+        ask("write_file", {{"Path": "../escape.py", "Content": "print(1)"}})
+        ask("write_file", {{"Path": "/etc/cron.d/x", "Content": "print(1)"}})
         ask("mcp_wetlab_look", {{"camera": "overhead"}})
         ask("read_url", {{"Url": "https://example.com"}})
         ask("invoke_subagent", {{"Prompt": "x"}})
@@ -149,7 +153,7 @@ def test_antigravity_runs_locked_down_on_a_relay(tmp_path):
     assert "--disable-telemetry" in seen["argv"] and seen["mcp"][0]["name"] == "wetlab"
     assert seen["key"] == "relay" and seen["base"].startswith("http://127.0.0.1:")
     def what(k):
-        for w in ("media_0", "media_1", "media_2", "notes.md", "settings.json.png", "/etc"):
+        for w in ("view_cabinet", "grab.py", "escape", "cron", "media_0", "media_1", "media_2", "notes.md", "settings.json.png", "/etc"):
             if w in k:
                 return w
         return "home" if "antigravity-cli" in k else ""
@@ -159,6 +163,8 @@ def test_antigravity_runs_locked_down_on_a_relay(tmp_path):
     assert ans == {"run_command": "allow", "read_file": "allow", "read_file/etc": "deny", "read_filehome": "deny",
                    "read_filemedia_0": "allow", "read_filemedia_1": "allow", "read_filenotes.md": "deny",
                    "read_filemedia_2": "deny", "read_filesettings.json.png": "deny",
+                   "write_fileview_cabinet": "allow", "edit_filegrab.py": "allow", "write_fileescape": "deny",
+                   "write_filecron": "deny",
                    "mcp_wetlab_look": "allow", "read_url": "deny", "invoke_subagent": "deny"}
     assert seen["web"] == 403                       # Google Search through the relay: refused
     tool = next(e for e in events if e.get("kind") == "tool")
