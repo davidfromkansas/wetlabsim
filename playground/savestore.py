@@ -98,6 +98,48 @@ def opened(session_id: str):
         [session_id, OWNER_USER])
 
 
+# ------------------------------------------------------------------ robot share links
+# One robot shared from one of the owner's sessions (web/db/schema.sql: robot_shares): the scene as
+# it was when shared (scene_layout), which robot (station_id), and that robot's typed task. Anyone
+# signed in who opens the link gets their own locked copy in their own lab, run on their own keys.
+# The table is made here too, the first time, so this works before the website's migration has run.
+_SHARES_TABLE = """create table if not exists robot_shares (
+  share_token   text primary key,
+  owner_user_id text not null references users (user_id) on delete cascade,
+  session_id    uuid,
+  station_id    text not null,
+  robot_name    text not null default '',
+  scene_layout  jsonb not null default '{}',
+  unsent_task   jsonb not null default '{}',
+  created_at    timestamptz not null default now()
+)"""
+_shares_ready = False
+
+
+def _shares_table():
+    global _shares_ready
+    if not _shares_ready:
+        sql(_SHARES_TABLE)
+        _shares_ready = True
+
+
+def save_robot_share(token: str, session_id: str | None, station_id: str, robot_name: str, layout: dict, unsent: dict):
+    _shares_table()
+    sql("""insert into robot_shares (share_token, owner_user_id, session_id, station_id, robot_name, scene_layout, unsent_task)
+           values ($1, $2, $3::uuid, $4, $5, $6::jsonb, $7::jsonb)""",
+        [token, OWNER_USER, session_id, station_id, robot_name, json.dumps(layout), json.dumps(unsent)])
+
+
+def load_robot_share(token: str) -> dict | None:
+    """A robot share link (anyone's): its scene, robot, typed task and the sharer's name."""
+    _shares_table()
+    rows = sql("""select r.share_token, r.station_id, r.robot_name, r.scene_layout, r.unsent_task,
+                         coalesce(u.display_name, '') as owner_name
+                  from robot_shares r join users u on u.user_id = r.owner_user_id
+                  where r.share_token = $1""", [token])
+    return rows[0] if rows else None
+
+
 # ------------------------------------------------------------------ recent scene prompts
 # The owner's last few "Describe a scene" prompts (web/db/schema.sql: scene_prompts), shown in the
 # box when it opens. The table is made here too, the first time, so this works before the

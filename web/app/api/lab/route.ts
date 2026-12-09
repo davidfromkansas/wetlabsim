@@ -29,6 +29,8 @@ export async function POST(req: Request) {
   // A saved session to open in the lab (it loads it from the database if it isn't open yet).
   const body = await req.json().catch(() => ({}));
   const open = typeof body.session === "string" && /^[0-9a-f-]{36}$/.test(body.session) ? `&open=${body.session}` : "";
-  if (r.url && r.lab) return Response.json({ go: `${r.url}/auth?pass=${signPass({ u: userId, l: r.lab })}${open}` });
+  // A robot someone shared: the lab opens your own locked copy of it.
+  const robot = typeof body.robot === "string" && /^[\w-]{10,64}$/.test(body.robot) ? `&robot=${body.robot}` : "";
+  if (r.url && r.lab) return Response.json({ go: `${r.url}/auth?pass=${signPass({ u: userId, l: r.lab })}${open}${robot}` });
   return Response.json({ pending: r.pending, stage: r.stage, waited: r.waited, full: r.full, max: r.max, error: r.error });
 }

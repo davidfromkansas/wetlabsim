@@ -22,7 +22,7 @@ function stepOf(r: Reply): number {
   return 0;
 }
 
-export function GoToLab() {
+export function GoToLab({ robot }: { robot?: string } = {}) {
   const [state, setState] = useState<"starting" | "full" | "error">("starting");
   const [msg, setMsg] = useState("");
   const [wait, setWait] = useState(0);
@@ -36,7 +36,7 @@ export function GoToLab() {
     setState("starting"); setMsg(""); setStep(0); t0.current = Date.now(); setSecs(0);
     for (let i = 0; i < 240 && me === run.current; i++) {
       let r: Reply = {};
-      try { r = await (await fetch("/api/lab", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json(); } catch {}
+      try { r = await (await fetch("/api/lab", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(robot ? { robot } : {}) })).json(); } catch {}
       if (me !== run.current) return;
       setStep((s) => Math.max(s, stepOf(r)));
       // Already started a while ago (another tab, or a reload): count from then.
@@ -47,7 +47,7 @@ export function GoToLab() {
       await new Promise((res) => setTimeout(res, 1000));
     }
     if (me === run.current) { setState("error"); setMsg("This is taking longer than usual. Please try again."); }
-  }, []);
+  }, [robot]);
 
   useEffect(() => { start(); }, [start]);
   useEffect(() => {

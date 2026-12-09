@@ -74,6 +74,18 @@ export async function sharedSession(token: string): Promise<{ session_id: string
   return (rows[0] as { session_id: string; owner_user_id: string; session_name: string }) ?? null;
 }
 
+/** A shared robot (Share robot in the Playground), by its link's token: its name and who shared it. */
+export async function sharedRobot(token: string): Promise<{ robot_name: string; owner_name: string } | null> {
+  if (!sql) return null;
+  try {
+    const rows = await sql`select r.robot_name, coalesce(u.display_name, '') as owner_name
+                           from robot_shares r join users u on u.user_id = r.owner_user_id where r.share_token = ${token}`;
+    return (rows[0] as { robot_name: string; owner_name: string }) ?? null;
+  } catch {
+    return null;      // (the table is made by the first share, or by npm run db:migrate)
+  }
+}
+
 /** A shared run, by its share link's token. */
 export async function sharedRun(token: string): Promise<{ run_id: string } | null> {
   if (!sql) return null;
