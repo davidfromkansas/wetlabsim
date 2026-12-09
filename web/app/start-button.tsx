@@ -3,7 +3,7 @@ import { useClerk } from "@clerk/nextjs";
 import { useEffect, useState } from "react";
 
 // One "Start" button: goes straight to Google's sign-in (new and returning users alike).
-export function StartButton() {
+export function StartButton({ returnTo = "/" }: { returnTo?: string } = {}) {
   const { client, loaded } = useClerk();
   const [busy, setBusy] = useState(false);
   // Wake the Modal front while the visitor reads the page and signs in (it can take a few seconds to start).
@@ -15,7 +15,7 @@ export function StartButton() {
       await client.signIn.authenticateWithRedirect({
         strategy: "oauth_google",
         redirectUrl: "/sso-callback",
-        redirectUrlComplete: "/",
+        redirectUrlComplete: returnTo,
       });
     } catch {
       setBusy(false);

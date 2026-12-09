@@ -591,6 +591,9 @@ class Session:
         self.db_id: str | None = None          # its row in the website's database (signed-in owner)
         self.unsent: dict = {}                  # station -> {"task", "model"}: typed but not run yet
         self.share_token: str | None = None     # its share link is on (anyone with the link watches)
+        # A copy of someone's shared robot (a robot share link): {"uid", "token", "from"}. Its scene
+        # can't be changed; only that robot (and the copies a "Run task N times" makes) runs tasks.
+        self.tryout: dict | None = None
         self.sim = sim
         self.base_url, self.runs = base_url, runs
         self.runner = Runner(f"{base_url}/s/{sid}", runs)      # Wet Lab: the scene's one robot
@@ -890,7 +893,16 @@ class Session:
                     **({"ai_items": AI.export({o.item for o in s.placed if AI.is_ai(o.item)})}
                        if any(AI.is_ai(o.item) for o in s.placed) else {}),
                     **({"photos": [{k: v for k, v in r.items()} for r in self.photos[-50:]]}
-                       if getattr(self, "photos", None) else {})}
+                       if getattr(self, "photos", None) else {}),
+                    **({"tryout": dict(self.tryout)} if self.tryout else {})}
+
+    def tryout_robots(self) -> set:
+        """A shared robot's copy: the stations that may be picked and run (the robot, and its
+        "Run task N times" copies)."""
+        if not self.tryout:
+            return set()
+        uid = self.tryout["uid"]
+        return {uid} | {u for u, bt in self.batches.items() if bt.get("home") == uid}
 
     def stop(self):
         for b in self.batches.values():
@@ -959,6 +971,68 @@ def open_saved(db_id: str) -> Session | None:
     return _from_row(row) if row else None
 
 
+def _tryout_of(layout: dict) -> dict | None:
+    """A saved copy of a shared robot: which robot, from which link, shared by whom."""
+    t = layout.get("tryout") if isinstance(layout, dict) else None
+    if not (isinstance(t, dict) and re.match(r"^st\d{1,3}$", str(t.get("uid", "")))):
+        return None
+    return {"uid": str(t["uid"]), "token": str(t.get("token", ""))[:64], "from": str(t.get("from", ""))[:60]}
+
+
+# Robot share links made here without a website (local runs): token -> the share, as the
+# website's database keeps it (savestore.load_robot_share).
+LOCAL_SHARES: dict[str, dict] = {}
+
+
+def share_robot(sess: Session, uid: str) -> str:
+    """A link to one robot of this session: the scene as it is now, that robot, its typed task.
+    Answers the link's token."""
+    st = sess.sim.station(uid)
+    if st is None:
+        raise RobotError("no such robot")
+    layout = sess.layout()
+    layout.pop("tryout", None)
+    tok = secrets.token_urlsafe(16)
+    unsent = {k: v for k, v in (sess.unsent.get(uid) or {}).items() if k == "task"}
+    if SAVE.enabled():
+        SAVE.save_robot_share(tok, sess.db_id, uid, st.name or "", layout, unsent)
+    else:
+        LOCAL_SHARES[tok] = {"share_token": tok, "station_id": uid, "robot_name": st.name or "",
+                             "scene_layout": layout, "unsent_task": unsent, "owner_name": ""}
+    return tok
+
+
+def open_robot_share(token: str, owner: str) -> Session | None:
+    """Someone's shared robot, opened for this browser (or account): their own copy of the scene,
+    locked, focused on that robot. Opening the same link again comes back to the same copy."""
+    for x in list(SESSIONS.values()):
+        if x is not None and x.owner == owner and x.tryout and x.tryout.get("token") == token:
+            return x
+    if not re.match(r"^[\w-]{10,64}$", token):
+        return None
+    row = SAVE.load_robot_share(token) if SAVE.enabled() else LOCAL_SHARES.get(token)
+    if not row or not (row.get("scene_layout") or {}).get("stations"):
+        return None
+    uid = row["station_id"]
+    db_id = None
+    if SAVE.enabled():
+        import uuid
+        db_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"robot-share:{token}:{SAVE.OWNER_USER}"))
+        if SAVE.load_session(db_id):           # their copy from before: as they left it
+            return open_saved(db_id)
+    who = (row.get("owner_name") or "").strip().split(" ")[0]
+    name = f"{row.get('robot_name') or 'Robot'} · shared" + (f" by {who}" if who else "")
+    sess = new_session(owner, name[:60], layout=row["scene_layout"], db_id=db_id)
+    sess.tryout = {"uid": uid, "token": token, "from": who}
+    task = (row.get("unsent_task") or {}).get("task")
+    if task:
+        sess.unsent = {uid: {"task": str(task)[:8000], "model": ""}}
+    if sess.sim.station(uid) is not None:
+        sess.sim.active_station = uid
+        sess.sim.frame_station(uid, glide=False)
+    return sess
+
+
 def _view_ok(v) -> bool:
     """A saved main-view camera (a photo scene's view from the photo's camera) that can be used."""
     try:
@@ -973,6 +1047,7 @@ def _from_row(row: dict) -> Session:
     sess = new_session(ACCOUNT_OWNER, row["session_name"], layout=row["scene_layout"] or {}, db_id=row["session_id"])
     sess.unsent = row["unsent_tasks"] or {}
     sess.share_token = row.get("share_token")
+    sess.tryout = _tryout_of(row["scene_layout"] or {})
     hist = (row["scene_layout"] or {}).get("history")
     if isinstance(hist, dict):
         sess.history = {str(k): [e for e in v if isinstance(e, dict)] for k, v in hist.items()
@@ -1475,6 +1550,9 @@ class PGHandler(Handler):
             return self._send(403, b"This link has expired or isn't yours. Open your lab from the website again.",
                               "text/plain; charset=utf-8")
         dest = "/"
+        robot = (q.get("robot") or [""])[0]
+        if re.match(r"^[\w-]{10,64}$", robot):     # a robot share link: the page opens its copy
+            dest = f"/?robot={robot}"
         want = (q.get("open") or [""])[0]
         if SAVE.enabled() and re.match(r"^[0-9a-f-]{36}$", want):
             try:
@@ -1508,6 +1586,8 @@ class PGHandler(Handler):
 
     def _share_info(self) -> dict | None:
         """The session's share link, for its owner (None where sharing isn't available)."""
+        if self.sess.tryout:
+            return None
         if not (SAVE.enabled() and SAVE.WEBSITE_URL and self.sess.db_id) or not LABS.owner_ok(self.headers):
             return None
         tok = self.sess.share_token
@@ -1871,6 +1951,22 @@ class PGHandler(Handler):
                 raise RobotError("no such object")
         return self.sim.m
 
+    # What the copy of a shared robot may still do: look around, pick, give its robot tasks, stop
+    # them, play or pause physics, and put back what its runs moved. Nothing that edits the scene.
+    TRYOUT_OK = ("/pg/camera", "/pg/ghost/clear", "/pg/pick", "/pg/select", "/pg/station/select", "/pg/drafts",
+                 "/pg/play", "/pg/pause", "/pg/stop", "/pg/reset", "/pg/station/reset", "/pg/station/remove_copies",
+                 "/pg/run_video/make", "/pg/active")
+
+    def _tryout_ok(self) -> bool:
+        p = re.sub(r"^/s/[^/]+", "", urllib.parse.urlparse(self.path).path).rstrip("/")
+        if not p.startswith("/pg/"):
+            return True               # /st/... (a station's robot API) has its own run-token checks
+        return p in self.TRYOUT_OK     # (which robot: checked where each names one, _not_tryout_robot)
+
+    def _not_tryout_robot(self, uid) -> bool:
+        """A shared robot's copy: only that robot (and its run copies) may be picked or run."""
+        return bool(self.sess.tryout) and uid not in self.sess.tryout_robots()
+
     def _locked(self) -> str:
         if self.sim.scene_mode == "wetlab":
             return "the wet lab bench is fixed for a fair test: switch to Free play to build your own"
@@ -1953,6 +2049,8 @@ class PGHandler(Handler):
             if p in ("/", "/playground"):
                 return self._send(200, _page(), "text/html; charset=utf-8")
             if p == "/pg/layout":
+                if self.sess.tryout:        # a shared robot's copy stays locked: no copying it out
+                    return self._err("this scene was shared with you to run tasks; it can't be copied", 403)
                 # Public (anyone may copy a lab they can watch), readable from another lab's page.
                 return self._send(200, json.dumps(self.sess.layout()).encode(), "application/json",
                                   {"Access-Control-Allow-Origin": "*"})
@@ -1997,12 +2095,17 @@ class PGHandler(Handler):
                 info = self.sim.scene_info(sel=(qs.get("sel") or [None])[0]) if self.sim.scene_mode == "free" \
                     else self.sim.scene_info()
                 runs = self._runs_status() if info["mode"] == "free" else {}
+                if self.sess.tryout and info["mode"] == "free":     # a shared robot: only it is shown to pick
+                    mine = self.sess.tryout_robots()
+                    info["robots"] = [r for r in info.get("robots") or [] if r.get("id") in mine]
+                    if info.get("active") not in mine and info["robots"]:
+                        info["active"] = info["robots"][0]["id"]
                 run = runs.get(info["active"], {"active": False}) if info["mode"] == "free" else self.runner.status()
                 return self._json({**info, "run": run, "runs": runs, "locked": self._locked(),
                                    "undo": len(self.sess.undo), "redo": len(self.sess.redo),
                                    "wetbench": self.wetbench.status(),
                                    "session": {"id": self.sess.id, "name": self.sess.name,
-                                               "mine": self._owns()}, "stale": LABS.stale(),
+                                               "mine": self._owns(), "tryout": self.sess.tryout}, "stale": LABS.stale(),
                                    "unsent": self.sess.unsent, "share": self._share_info(),
                                    "idle_left": LABS.idle_left()})
             if p == "/pg/run_timeline":     # a robot's latest run (or one of its past runs), for the run popup
@@ -2184,6 +2287,8 @@ class PGHandler(Handler):
             return self._delete_session()
         if urllib.parse.urlparse(self.path).path.rstrip("/") == "/pg/sessions/open":
             return self._open_older()
+        if urllib.parse.urlparse(self.path).path.rstrip("/") == "/pg/sessions/robot":
+            return self._open_robot()
         if urllib.parse.urlparse(self.path).path.rstrip("/") == "/pg/account":
             return self._account_change()
         if not self._bind_session():
@@ -2193,6 +2298,9 @@ class PGHandler(Handler):
                 and not self._owns()):
             self._body()
             return self._err("this session is someone else's: you can watch it, not change it", 403)
+        if self.sess.tryout and not getattr(self, "robot_api", False) and not self._tryout_ok():
+            self._body()
+            return self._err("This robot was shared with you: you can give it tasks, but not change the scene.", 403)
         if not getattr(self, "robot_api", False):
             self.sess.used = time.time()
         # With a robot API running, robot commands are only taken there, with a run token.
@@ -2248,7 +2356,8 @@ class PGHandler(Handler):
             if p == "/pg/pick":
                 out = s.pick(float(b["u"]), float(b["v"]))
                 s.selected = out.get("uid") if out["kind"] == "object" else None
-                if out.get("station") and s.scene_mode == "free" and out["station"] != s.active_station:
+                if out.get("station") and s.scene_mode == "free" and out["station"] != s.active_station \
+                        and not self._not_tryout_robot(out["station"]):
                     s.active_station = out["station"]
                     s.frame_station()
                 return self._json(out)
@@ -2268,7 +2377,7 @@ class PGHandler(Handler):
                 self._undo_pre = pre
                 return self._json({"ok": True, "speed": speed})
             if p == "/pg/station/select":
-                if s.station(b["uid"]) is None:
+                if s.station(b["uid"]) is None or self._not_tryout_robot(b["uid"]):
                     return self._json({"ok": False, "error": "no such station"})
                 s.active_station = b["uid"]
                 s.selected = None
@@ -2317,8 +2426,8 @@ class PGHandler(Handler):
                 return self._json({"ok": True, "undo": len(self.sess.undo), "redo": len(self.sess.redo),
                                    "scene3d": self._scene3d()})
             if (p in ("/pg/place", "/pg/move", "/pg/remove", "/pg/remove_many", "/pg/duplicate_many", "/pg/selection", "/pg/rotate", "/pg/orient", "/pg/translate", "/pg/clear") or p.startswith("/pg/station/")) and lock:
-                # Rename any time; Reset while physics plays too, but not while an AI works.
-                if p != "/pg/station/rename" and not (p in ("/pg/station/reset", "/pg/station/remove_copies")
+                # Rename and Share any time; Reset while physics plays too, but not while an AI works.
+                if p not in ("/pg/station/rename", "/pg/station/share") and not (p in ("/pg/station/reset", "/pg/station/remove_copies")
                                                       and self.sim.paused is False and not self._busy()):
                     return self._json({"ok": False, "error": lock})
             if p == "/pg/station/add":
@@ -2383,6 +2492,8 @@ class PGHandler(Handler):
                 s.frame_station(b["uid"])
                 return self._json({"ok": True})
             if p == "/pg/station/reset":   # back to how it was right before its last run started
+                if self._not_tryout_robot(b["uid"]):
+                    return self._json({"ok": False, "error": "no such station"})
                 bt = self.sess.batches.get(b["uid"])
                 if not bt or not bt.get("snap"):
                     return self._json({"ok": False, "error": "This robot hasn't run a task yet, so there's nothing to reset to."})
@@ -2401,6 +2512,8 @@ class PGHandler(Handler):
                 self.runners.pop(b["uid"], None)
                 return self._json({"ok": True})
             if p == "/pg/station/remove_copies":   # the copies a Run task N times made, all at once
+                if self._not_tryout_robot(b["uid"]):
+                    return self._json({"ok": False, "error": "no such station"})
                 bt = self.sess.batches.get(b["uid"])
                 if not bt or not bt.get("finished"):
                     return self._json({"ok": False, "error": "The runs are still going."})
@@ -2424,6 +2537,13 @@ class PGHandler(Handler):
                 SAVE.set_session_share(self.sess.db_id, tok)
                 self.sess.share_token = tok
                 return self._json({"ok": True, **self._share_info()})
+            if p == "/pg/station/share":   # a link to one robot: others get their own locked copy to run it
+                if PUBLIC and not (SAVE.enabled() and SAVE.WEBSITE_URL):
+                    return self._json({"ok": False, "error": "sharing needs a signed-in account's lab"})
+                tok = share_robot(self.sess, str(b.get("uid", "")))
+                link = f"{SAVE.WEBSITE_URL}/robot/{tok}" if SAVE.enabled() and SAVE.WEBSITE_URL \
+                    else f"http://{self.headers.get('Host') or 'localhost:8780'}/?robot={tok}"
+                return self._json({"ok": True, "link": link})
             if p == "/pg/run_video/make":   # make a past run's video now (runs from before videos were made)
                 uid, run_id = str(b.get("uid", "")), str(b.get("run", ""))
                 e = next((x for x in self.sess.history.get(uid, []) if x.get("run_id") == run_id), None)
@@ -2561,7 +2681,7 @@ class PGHandler(Handler):
                 if task:
                     uid = b.get("station") or s.active_station
                     station = s.station(uid)
-                    if station is None:
+                    if station is None or self._not_tryout_robot(uid):
                         return self._json({"ok": False, "error": "no such station"})
                     runner = self.station_runner(uid)
                     if runner.active() or _queue_position(self.sess.id, uid):
@@ -2699,9 +2819,11 @@ class PGHandler(Handler):
             src = get_session(b["from"])
             if src is None:
                 return self._json({"ok": False, "error": "that session has closed"})
+            if src.tryout:
+                return self._json({"ok": False, "error": "a robot shared with you can't be copied"})
             layout = src.layout()
         elif isinstance(b.get("layout"), dict):
-            layout = b["layout"]      # copied from a lab elsewhere (its page fetched /pg/layout)
+            layout = {k: v for k, v in b["layout"].items() if k != "tryout"}  # copied from a lab elsewhere (its page fetched /pg/layout)
         name = None
         if layout and layout.get("name"):
             name = f"{str(layout['name'])[:48]} (copy)"
@@ -2712,6 +2834,23 @@ class PGHandler(Handler):
         except (KeyError, ValueError, TypeError, IndexError) as e:
             return self._json({"ok": False, "error": f"couldn't copy that lab: {e}"})
         return self._json({"ok": True, "session": sess.summary()})
+
+    def _open_robot(self):
+        """A robot share link, opened here: this browser's (account's) own locked copy of it."""
+        b = self._body()
+        me = self._browser()
+        if not me:
+            return self._err("no browser id", 400)
+        try:
+            sess = open_robot_share(str(b.get("token", "")), me)
+        except RobotError as e:
+            return self._json({"ok": False, "error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            print("could not open a shared robot:", e)
+            return self._json({"ok": False, "error": "couldn't open that robot"})
+        if sess is None:
+            return self._json({"ok": False, "error": "This link doesn't work. Ask for a new one."})
+        return self._json({"ok": True, "id": sess.id})
 
     def _open_older(self):
         """Open one of the account's older saved sessions (not opened at the lab's start)."""

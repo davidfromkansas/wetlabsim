@@ -116,3 +116,16 @@ create table if not exists scene_prompts (
   used_at       timestamptz not null default now(),
   primary key (owner_user_id, prompt_text)
 )
+;
+-- A robot's share link: anyone signed in who opens it gets their own locked copy of the scene as it
+-- was when shared (scene_layout), focused on that robot (station_id), and runs it with their own keys.
+create table if not exists robot_shares (
+  share_token   text primary key,
+  owner_user_id text not null references users (user_id) on delete cascade,
+  session_id    uuid,
+  station_id    text not null,
+  robot_name    text not null default '',
+  scene_layout  jsonb not null default '{}',
+  unsent_task   jsonb not null default '{}',
+  created_at    timestamptz not null default now()
+)
