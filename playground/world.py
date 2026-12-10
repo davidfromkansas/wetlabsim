@@ -1455,10 +1455,12 @@ SPACE_DECK_MIN = 1.5       # m, the smallest deck's half width
 
 def _fit_space_deck(world: mujoco.MjSpec, placed: list[Placed], stations: list[Station]):
     """In Space mode the deck is only as big as what stands on it: the stations' floor areas and
-    the objects set on the floor, with a margin, so Earth and the stars show past its edges as
-    they would from a platform in orbit. (Rebuilt with the world on every edit.)"""
+    fixed furniture set on the floor, with a margin, so Earth and the stars show past its edges as
+    they would from a platform in orbit. Free objects (a drifting satellite, an astronaut) float,
+    so they don't widen the deck. (Rebuilt with the world on every edit.)"""
     pts = [p for st in stations for p in st.area_points(3)]
-    pts += [tuple(p.pos[:2]) for p in placed if p.pos[2] < 0.05]
+    pts += [tuple(p.pos[:2]) for p in placed
+            if p.pos[2] < 0.05 and catalog.item(p.item)["fixed"]]
     if not pts:
         pts = [(0.0, 0.0)]
     P = np.asarray(pts, float)
