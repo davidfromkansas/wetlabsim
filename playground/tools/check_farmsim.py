@@ -33,7 +33,7 @@ AS_STATED = {"nv_table_deluxe_packing_a01": ("cuttingwheel", "NVIDIA's own drive
                                              "hard (5 N m s per degree), so it barely turns, as the asset states")}
 
 
-def _drive(m, d, j, target, sec=2.0):
+def _drive(m, d, j, target, sec=5.0):
     """Move one joint toward target with a PD force on it alone (gravity on its part held up),
     as a hand would; the closest it got."""
     import mujoco
@@ -94,12 +94,12 @@ def check_joints(item: str) -> dict:
     import numpy as np
 
     from playground import catalog, world as W
-    # held 30 cm off the floor (as a hand holds a cart up to spin its wheel): the floor and the
+    # held 1 m off the floor (as a hand holds a cart up to spin its wheel): the floor and the
     # item's own weight don't stop a part, only the part's own joint does
     real = catalog.item
     catalog.item = lambda i: {**real(i), "fixed": True} if i == item else real(i)
     try:
-        m = W.build([W.Placed("a", item, (0, 0, 0.3))], [])
+        m = W.build([W.Placed("a", item, (0, 0, 1.0))], [])
     finally:
         catalog.item = real
     d0 = mujoco.MjData(m)
