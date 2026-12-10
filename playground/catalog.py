@@ -654,7 +654,9 @@ FINE_PIECES = {"rack_two_tier", "rack_compact", "rack_wire", *RECOLOR,
 # do the parts on their joints): item -> {part: the part it sits in}. The kitchenette's mini
 # fridge stands in its housing's recess; our convex pieces of the housing are coarser than its
 # shape and fill the recess (finer ones cost a lot of speed and still overlap the fridge by 2 cm).
-FITTED_PARTS = {"kitchenette": {"refrigeratorBody_01_obj_00": "body_01_obj_00"}}
+FITTED_PARTS = {"kitchenette": {"refrigeratorBody_01_obj_00": "body_01_obj_00"},
+                # the storage box's six latches, on its lid, clip over the box's rim
+                "nv_storage_box_a01": {f"lock_0{i}_obj_00": "body_01_obj_00" for i in range(1, 7)}}
 
 # Where each item comes from, as the library's source chip names it (by its folder's prefix).
 SOURCE_NAMES = {"": "NVIDIA", "tripo": "Tripo", "quiktech": "QUIKTECH", "usdcraft": "USDCraft",

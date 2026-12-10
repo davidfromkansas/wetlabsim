@@ -46,13 +46,17 @@ def _drive(m, d, j, target, sec=5.0):
     span = m.jnt_range[j][1] - m.jnt_range[j][0]
     kp, kd = 400 * M * lever ** 2, 40 * M * lever ** 2
     k = float(np.ravel(m.jnt_stiffness[j])[0])
+    # a small part (a latch, a button) is flicked with a fingertip at least: 0.3 N m, or 5 N on a slide
+    finger = 5.0 if int(m.jnt_type[j]) == int(mujoco.mjtJoint.mjJNT_SLIDE) else 0.3
     best = d.qpos[a]
     for _ in range(int(sec / m.opt.timestep)):
         d.qfrc_applied[:] = 0
         e = target - d.qpos[a]        # (a hand also pushes past the joint's own friction)
         # (and against the part's own return spring, as its asset's drive states it: a pallet jack's
         # handle springs back upright, but a hand still pulls it down)
-        d.qfrc_applied[v] = kp * np.clip(e, -0.2 * span, 0.2 * span) - kd * d.qvel[v] + d.qfrc_bias[v] \
+        push = kp * np.clip(e, -0.2 * span, 0.2 * span)
+        push = np.sign(push) * max(abs(push), finger * abs(np.tanh(e / 0.02)))
+        d.qfrc_applied[v] = push - kd * d.qvel[v] + d.qfrc_bias[v] \
             + 1.5 * m.dof_frictionloss[v] * np.tanh(e / 0.01) + k * (d.qpos[a] - m.qpos_spring[a])
         mujoco.mj_step(m, d)
         if abs(d.qpos[a] - target) < abs(best - target):
@@ -124,7 +128,11 @@ def check_joints(item: str) -> dict:
             at_hi = _blockers(m, d, b)
             down = _drive(m, d, j, lo)
             at_lo = _blockers(m, d, b)
-            ok = up >= hi - 0.15 * span and down <= lo + 0.15 * span and np.isfinite(d.qpos).all()
+            # it reaches its ends, or swings at least 3/4 of the way and then rests against another
+            # part of its own item (a lid folded back onto the box's hinge, a handle onto its frame)
+            near_hi = up >= hi - 0.15 * span or (up >= hi - 0.25 * span and at_hi)
+            near_lo = down <= lo + 0.15 * span or (down <= lo + 0.25 * span and at_lo)
+            ok = near_hi and near_lo and np.isfinite(d.qpos).all()
             res[name] = {"ok": bool(ok), "range": [round(float(lo), 4), round(float(hi), 4)],
                          "reached": [round(down, 4), round(up, 4)], "start": round(q0, 4)}
             if not ok:
