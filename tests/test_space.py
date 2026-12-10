@@ -84,3 +84,69 @@ def test_space_preset_fits_beside_a_new_labs_robot():
     b = scenegen.Build(s, None, "", scenegen.preset_pick("space"), "", False, preset="space")
     st, fu, ob = b._clean_layout(scenegen.PRESETS["space"])
     assert b._free_spot(st, fu, ob) is not None
+
+
+def _space_lab():
+    import time
+    from playground import sim as PS
+
+    class _Sess:
+        unsent = {}
+    s = PS.PlaygroundSim()
+    for st in list(s.stations):
+        s.remove_station(st.uid, keep_table=False)
+    b = scenegen.Build(s, _Sess(), "", scenegen.preset_pick("space"), "", False, preset="space")
+    b.start()
+    t = time.time()
+    while b.status()["active"] and time.time() - t < 300:
+        time.sleep(0.2)
+    assert b.status()["phase"] == "done", b.status()
+    return s
+
+
+def _bench_objects(s):
+    """The loose objects on the orbital benches: (name, qpos address)."""
+    m = s.m
+    return [(mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, m.jnt_bodyid[j]), int(m.jnt_qposadr[j]))
+            for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE
+            and any(k in (mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, m.jnt_bodyid[j]) or "")
+                    for k in ("wrench", "ratchet", "pistol_grip"))]
+
+
+def _moved_in(s, seconds):
+    """Step the lab's physics (with every robot holding its pose) and how far each bench object
+    moved, in metres."""
+    m, d = s.m, s.d
+    objs = _bench_objects(s)
+    assert len(objs) == 3
+    p0 = {n: d.qpos[a:a + 3].copy() for n, a in objs}
+    arms = list(s.arms.values())
+    for _ in range(int(seconds / m.opt.timestep)):
+        for a in arms:
+            a._control()
+        mujoco.mj_step(m, d)
+    return {n: float(np.linalg.norm(d.qpos[a:a + 3] - p0[n])) for n, a in objs}
+
+
+def test_space_bench_objects_stay_put_in_zero_g():
+    s = _space_lab()
+    assert not s.m.opt.gravity.any()
+    moved = _moved_in(s, 10.0)
+    assert max(moved.values()) < 1e-3, moved
+
+
+def test_space_bench_objects_stay_put_after_resting_under_gravity():
+    """Space off (they settle, sinking a little into the bench as resting contacts do), the lab
+    remembers where they lie, Space on again: they must not be pushed off the bench."""
+    s = _space_lab()
+    space = s.settings
+    earth = {k: dict(v) for k, v in space.items()}
+    earth["option"] = {k: v for k, v in earth["option"].items() if k not in ST.SPACE}
+    s.apply_settings(earth)
+    assert s.m.opt.gravity[2] < -9
+    _moved_in(s, 2.0)
+    s.scene_info()                 # what the page's poll does: remember where every object is now
+    s.apply_settings(space)
+    assert not s.m.opt.gravity.any()
+    moved = _moved_in(s, 10.0)
+    assert max(moved.values()) < 1e-3, moved
