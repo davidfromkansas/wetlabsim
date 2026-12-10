@@ -83,7 +83,7 @@ const VEC_AXES = {gravity: ['x', 'y', 'z'], wind: ['x', 'y', 'z'], magnetic: ['x
 const GROUPS = [
   ['solver', 'Solver and integrator', 'The math MuJoCo uses each step. The same four choices as MuJoCo\'s own viewer.', '<path d="M4 17l5-5 4 4 7-8"/>'],
   ['accuracy', 'Accuracy and steps', 'How finely time is sliced, and how hard MuJoCo works to get each step right. More tries and smaller tolerances are more exact but slower.', '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/>'],
-  ['world', 'World and grip', 'Forces from the world around the objects, and how firmly friction holds.', '<path d="M12 4v13M7 12l5 5 5-5"/>'],
+  ['world', 'World, space and grip', 'Forces from the world around the objects (or none, in space), and how firmly friction holds.', '<path d="M12 4v13M7 12l5 5 5-5"/>'],
   ['flags', 'On / off switches', 'All 28 of MuJoCo\'s switches, in the same order as MuJoCo\'s own viewer.', '<rect x="3" y="8" width="18" height="9" rx="4.5"/><circle cx="16.5" cy="12.5" r="2.5"/>'],
   ['override', 'Contact override', 'One set of contact values for every touch in the scene, replacing each material\'s own. Only used while the Override switch is on.', '<path d="M7 11V6a2 2 0 0 1 4 0v5M11 10V5a2 2 0 0 1 4 0v6M15 10a2 2 0 0 1 4 0v3a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2-4a2 2 0 0 1 3-2l2 2"/>'],
   ['act', 'Motor groups', 'Turn whole groups of motors on or off.', '<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>'],
@@ -191,6 +191,8 @@ const css = `
 #ss .sw:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left 120ms ease-out}
 #ss .sw[aria-checked=true]{background:#2563EB}
 #ss .sw[aria-checked=true]:after{left:21px}
+#ss .fl.space{margin:0 0 14px;padding:12px 14px;border:1px solid #E5E7EB;border-radius:12px;background:#F9FAFB}
+#ss .fl.space.ch{background:#EFF4FF;border-color:#BFD3FE}
 #ss .sw:disabled{opacity:.55;cursor:default}
 #ss .ib{width:28px;height:28px;border-radius:999px;border:0;background:transparent;color:#6B7280;display:inline-flex;align-items:center;justify-content:center;padding:0;flex:none;cursor:pointer}
 #ss .ib:hover,#ss .ib.on{background:#2563EB;color:#fff}
@@ -377,9 +379,22 @@ function matTable(list) {
   const it0 = (k) => list.find(x => x.mat && x.mat[1] === k) || items().find(x => x.mat && x.mat[1] === k);
   return `<table class="mt"><thead><tr><th>Group</th><th>Condim ${infoBtn(it0('condim'))}</th><th>Friction (slide, twist, roll) ${infoBtn(it0('friction'))}</th><th>Softness, solref (time, damping) ${infoBtn(it0('solref'))}</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
+// Space mode: MuJoCo's own world settings set for orbit, where nothing pulls things down and
+// there is no air: gravity 0 0 0, no wind, air density 0 and air viscosity 0. Turning it off
+// puts those four back to the Playground's own values.
+const SPACE = {gravity: [0, 0, 0], wind: [0, 0, 0], density: 0, viscosity: 0};
+const isSpace = (src) => Object.entries(SPACE).every(([k, v]) => same(src.option[k], v));
+function setSpace(on) {
+  for (const k of Object.keys(SPACE)) M.draft.option[k] = clone(on ? SPACE[k] : M.data.playground.option[k]);
+}
+function spaceHtml() {
+  const on = isSpace(M.draft);
+  return `<div class="fl space${on !== isSpace(M.data.current) ? ' ch' : ''}"><button class="sw" role="switch" aria-checked="${on}" id="ssSpace" aria-label="Space"${locked() ? ' disabled' : ''}></button><span class="t"><b>Space</b><span>${on ? 'On: no gravity and no air, like in orbit. Anything let go keeps drifting.' : 'Off: Earth gravity and air, like a normal lab.'} Sets Gravity, Wind, Air density and Air viscosity below.</span></span></div>`;
+}
 function groupHtml(g, list) {
   const sub = list.filter(it => it.group === g[0]);
   if (!sub.length) return '';
+  if (g[0] === 'world' && !M.q && !M.only) return `<h3>${g[1]}</h3><p class="lead">${g[2]}</p>${spaceHtml()}${sub.map(rowHtml).join('')}`;
   let body;
   if (g[0] === 'flags' || g[0] === 'act') body = `<div class="fg">${sub.map(rowHtml).join('')}</div>`;
   else if (g[0] === 'materials') body = matTable(sub);
@@ -449,7 +464,8 @@ function wire() {
     el.oninput = () => { check(el); updateFooter(); };
     el.onkeydown = (e) => { if (e.key === 'Enter') el.blur(); };
   });
-  box.querySelectorAll('.sw').forEach(b => b.onclick = () => { const it = byId[b.dataset.id]; setVal(it, !it.get(M.draft)); draw(); });
+  const sp = box.querySelector('#ssSpace'); if (sp) sp.onclick = () => { setSpace(!isSpace(M.draft)); draw(); };
+  box.querySelectorAll('.sw[data-id]').forEach(b => b.onclick = () => { const it = byId[b.dataset.id]; setVal(it, !it.get(M.draft)); draw(); });
   box.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => { const it = byId[b.dataset.undo]; setVal(it, clone(it.get(M.data.current))); draw(); });
   box.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { const it = byId[b.dataset.pg]; setVal(it, clone(pgVal(it))); draw(); });
   const rs = box.querySelector('#ssReset'); if (rs) rs.onclick = () => { for (const it of all) if (fromPlayground(it)) setVal(it, clone(pgVal(it))); draw(); };

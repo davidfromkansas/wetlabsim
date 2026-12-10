@@ -344,6 +344,62 @@ At the start of a run the robot stands still with the torso upright (all six tor
 `{ready_l}` and the right arm at `{ready_r}` (rad): elbows bent, grippers open and pointing
 forward and down, above the table and past its edge. Nothing is in a protective stop.
 """
+G2_TEMPLATE = """# Site sheet: this installation
+
+What the datasheets can't tell you: how this particular robot is set up.
+
+## Mounting
+
+- AgiBot G2: two 7-joint arms (`left` and `right`), each with AgiBot's OmniPicker two-finger
+  gripper, on a 5-joint body (joints 1 to 5: ankle, knee, waist pitch, waist roll, waist yaw)
+  with a 3-joint neck (joints 1 to 3: yaw, roll, pitch), on a chassis with four steered wheels.
+  It is not mounted: it stands on its wheels on the floor, {facing}. Nothing balances it for
+  you and nothing moves on its own: the wheels, body, head and each arm do what you command
+  and hold still otherwise.
+- The base drives in any direction: forward and back (`vx`), sideways (`vy`, to its left) and
+  turning on the spot (`yaw_rate`), or all at once; each wheel first turns to point the way
+  it has to roll.
+- Both arms report in one frame, the base frame (AgiBot's `base_link`): origin 4 cm above the
+  floor, under the middle of the chassis, x forward, y to the robot's left, z up. All positions
+  and poses in the command interface, for both arms, are in this frame, in metres. The frame
+  moves with the robot when it drives or turns: after that, the table is somewhere else in it.
+  Moving the body doesn't move the frame, but it moves the arms' shoulders (and so the grippers).
+- {table_line}
+- With the body upright the shoulders are 1.34 m above the base frame's origin; bending the
+  knee and ankle (with the waist pitch keeping the chest upright) lowers them.
+
+## Tool and payload settings
+
+- End effector: AgiBot's OmniPicker on each wrist: two fingers on a linkage, driven by one
+  motor, 85 mm apart when open and touching when closed.
+- TCP: a point between the fingertips, 143 mm out from the wrist's flange.
+- Tool orientation convention: a TCP pose of `[x, y, z, 0, 0, 0]` points the fingers straight
+  down (along -z), with the fingers closing along x.
+- Payload: none beyond the gripper. Each wrist has a force/torque reading at the flange; its
+  readings have the gripper's weight removed.
+
+## Cameras
+
+Three cameras, 640 x 480, colour and depth (metres along the camera's z axis). The
+calibration is in `cameras.json`, once for each arm (`left`, `right`):
+
+- `head`: the RGB-D camera in the front of the head, looking where the head points. Its pose
+  is given in the base frame with the head and body as at the start; it moves with the head
+  and the body.
+- `wrist`: the RGB-D camera on the bracket of each gripper, looking past the fingertips. Its
+  pose is given in that arm's TCP frame. The robot's command interface names them
+  `left_wrist` and `right_wrist`.
+
+Poses use OpenCV camera axes (x right, y down, z forward); `rotation` maps camera
+coordinates into the named frame. The lenses have no distortion.
+
+## Start state
+
+At the start of a run the robot stands still with the body upright (all five body joints at
+0), the head facing forward and tilted down (joints `{head}` rad), the left arm at joint
+angles `{ready_l}` and the right arm at `{ready_r}` (rad): elbows bent, grippers open and
+pointing straight down, above the table and past its edge. Nothing is in a protective stop.
+"""
 DOG_TEMPLATE = """# Site sheet: this installation
 
 What the datasheets can't tell you: how this particular robot is set up.
@@ -385,6 +441,7 @@ TABLES = {"table": "a heavy-duty packing table", "wetlab": "a stainless steel la
           "conveyor": "a roller conveyor section", "workbench": "a steel workbench",
           "island": "a kitchen island's worktop",
           "counter": "a kitchen counter's worktop",
+          "orbital": "a stainless steel work bench bolted to an orbital platform's deck",
           "wetrobo_x": "a stainless steel lab bench", "wetrobo_y": "a heavy-duty packing table"}
 
 
@@ -425,8 +482,18 @@ def _mount_words(station: W.Station, table_txt: str, plural: bool = False) -> st
     return f"on {table_txt}."
 
 
+SPACE_NOTE = """
+## Environment: in orbit
+
+This site is in low Earth orbit (Space mode). There is no gravity and no air. Nothing rests on
+a surface by its own weight: an object you let go of keeps the speed and spin it had, and a
+bump sends it drifting away until it hits something. The robot's base is bolted down. Move
+slowly near loose objects, and hold what you carry until it is where you want it.
+"""
+
+
 def site_sheet(placed: list[W.Placed], station: W.Station | None = None,
-               stations: list[W.Station] | None = None) -> str:
+               stations: list[W.Station] | None = None, space: bool = False) -> str:
     """The sheet for one station's robot. Nothing about the objects or the rest of the lab:
     the agent sees those with its cameras. `placed` and `stations` are kept for callers.
     A robot the user has moved, turned or raised apart from its table (Station.moved) gets
@@ -435,6 +502,8 @@ def site_sheet(placed: list[W.Placed], station: W.Station | None = None,
     text = _site_sheet(station)
     if station.robot in W.TWO_SIDE_CAMS and not station.libero:
         text = _with_right_camera(text)
+    if space:          # Space mode (settings.is_space): what any owner of a robot in orbit knows
+        text = text.rstrip("\n") + "\n" + SPACE_NOTE
     return text
 
 
@@ -492,8 +561,8 @@ def _bare_sheet(station: W.Station) -> str:
     if station.robot in DOG:
         return DOG_TEMPLATE.format(**DOG[station.robot], facing="with nothing set out for it",
                                    after="everything around it is", table_line="The floor is flat.")
-    if station.robot in ("g1", "rby1"):
-        fmt = lambda q: "[" + ", ".join(f"{v:.4g}" if station.robot == "rby1" else f"{v:g}" for v in q) + "]"
+    if station.robot in ("g1", "rby1", "g2"):
+        fmt = lambda q: "[" + ", ".join(f"{v:.4g}" if station.robot != "g1" else f"{v:g}" for v in q) + "]"
         if station.robot == "g1":
             hp = WS.G1_STANDING_HEIGHT
             text = G1_TEMPLATE.format(pelvis_cm=hp * 100, facing="with nothing set out for it",
@@ -502,6 +571,13 @@ def _bare_sheet(station: W.Station) -> str:
             return (text.replace("the table is somewhere\n  else in it", "everything around it is somewhere\n  else in it")
                     .replace(" (about 20 to 35 cm past the table's edge)", "")
                     .replace(",\nabove the table top and behind its edge.", "."))
+        if station.robot == "g2":
+            text = G2_TEMPLATE.format(facing="with nothing set out for it",
+                                      table_line="The floor is the plane z = -0.04.", head=fmt(WS.G2_HEAD_READY),
+                                      ready_l=fmt(WS.G2_READY["left"]), ready_r=fmt(WS.G2_READY["right"]))
+            return (text.replace("after that, the table is somewhere else in it", "after that, everything around it is somewhere else in it")
+                    .replace(" grippers open and\npointing straight down, above the table and past its edge.",
+                             " grippers open and\npointing straight down."))
         text = RBY1_TEMPLATE.format(facing="with nothing set out for it",
                                     table_line="The floor is the plane z = 0.",
                                     ready_l=fmt(WS.RBY1_READY["left"]), ready_r=fmt(WS.RBY1_READY["right"]))
@@ -577,12 +653,14 @@ def _site_sheet(station: W.Station) -> str:
             facing = f"near {table} {dims}"
             line = "Where the table is from here, find with the cameras."
         return DOG_TEMPLATE.format(**DOG[station.robot], facing=facing, after="the table is", table_line=line)
-    if station.robot in ("g1", "rby1"):
-        fmt = lambda q: "[" + ", ".join(f"{v:.4g}" if station.robot == "rby1" else f"{v:g}" for v in q) + "]"
+    if station.robot in ("g1", "rby1", "g2"):
+        fmt = lambda q: "[" + ", ".join(f"{v:.4g}" if station.robot != "g1" else f"{v:g}" for v in q) + "]"
         if station.robot == "g1":
             h = WS.G1_STANDING_HEIGHT
             origin = station.from_robot(WS.G1_SETTLE, 0.0)   # after the robot settles forward a little
             tz, zt = top - h, "about z = "
+        elif station.robot == "g2":         # the base frame's origin is 4 cm above the floor
+            h, origin, tz, zt = 0.04, station.robot_xy, top - 0.04, "z = "
         else:
             h, origin, tz, zt = 0.0, station.robot_xy, top, "z = "
         e = ext(origin, turn, about=True)
@@ -595,7 +673,7 @@ def _site_sheet(station: W.Station) -> str:
             else:
                 line = (f"At the start the table's near edge is at about x = {x0} m, its top at z = {tz:.3f} m, and it\n"
                         f"  extends to about x = {rest}. The front of the\n"
-                        f"  base is about 6 cm from the table's edge: don't drive forward into the table.")
+                        f"  base is about {6 if station.robot == 'rby1' else 4} cm from the table's edge: don't drive forward into the table.")
         else:
             line = f"At the start the table top is at {zt}{_fmt(tz) if station.robot == 'g1' else f'{tz:.3f}'} m and {e}."
         facing = (f"facing the middle of one\n  edge of {table}" if station.robot == "g1" else f"facing the\n  middle of one edge of {table}") \
@@ -605,6 +683,9 @@ def _site_sheet(station: W.Station) -> str:
         if station.robot == "g1":
             return G1_TEMPLATE.format(**common, pelvis_cm=h * 100, facing=facing, table_line=line,
                                       ready_l=fmt(WS.G1_READY["left"]), ready_r=fmt(WS.G1_READY["right"]))
+        if station.robot == "g2":
+            return G2_TEMPLATE.format(**common, facing=facing, table_line=line, head=fmt(WS.G2_HEAD_READY),
+                                      ready_l=fmt(WS.G2_READY["left"]), ready_r=fmt(WS.G2_READY["right"]))
         return RBY1_TEMPLATE.format(**common, facing=facing, table_line=line,
                                     ready_l=fmt(WS.RBY1_READY["left"]), ready_r=fmt(WS.RBY1_READY["right"]))
     if station.robot == "fr3_duo":

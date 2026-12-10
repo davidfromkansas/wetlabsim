@@ -637,6 +637,51 @@ class PlaygroundSim(Sim):
         for st in self.stations:
             if st.libero and st.uid in self.arms:
                 self._apply_layout(st, st.setup)
+        if not self.m.opt.gravity.any():
+            self._clear_start_overlaps()
+
+    # How far above what it stands on a loose object starts (as when it is placed: probe()).
+    START_GAP = 0.0005
+
+    def _clear_start_overlaps(self, passes: int = 20):
+        """With no gravity, a loose object that starts pressed into something is pushed out by
+        the contact and, with nothing to stop it, drifts away for good. That happens when the lab
+        is rebuilt from where its objects last were while they were resting (sunk a little into
+        what they stood on, as contacts do under gravity) or touching something: switching Space
+        on, Reset, any edit. So each such object starts just clear of what it touches, the way a
+        placed object starts: moved out along MuJoCo's contact normal by its penetration plus
+        START_GAP. Only the start pose changes; the physics is MuJoCo's own."""
+        m, d = self.m, self.d
+        free_root = {}                       # a placed object's root body -> its free joint's qpos
+        for j in range(m.njnt):
+            b = int(m.jnt_bodyid[j])
+            if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE and m.body_rootid[b] == b and b in self.body_uid:
+                free_root[b] = int(m.jnt_qposadr[j])
+        if not free_root:
+            return
+        for _ in range(passes):
+            mujoco.mj_forward(m, d)
+            push: dict[int, np.ndarray] = {}
+            for c in d.contact[:d.ncon]:
+                if c.dist >= 0 or c.geom1 < 0 or c.geom2 < 0:
+                    continue
+                r1 = int(m.body_rootid[m.geom_bodyid[c.geom1]])
+                r2 = int(m.body_rootid[m.geom_bodyid[c.geom2]])
+                if r1 == r2:
+                    continue
+                # the contact normal points from geom1 to geom2
+                body, sign = (r2, 1.0) if r2 in free_root else (r1, -1.0) if r1 in free_root else (-1, 0.0)
+                if body < 0:
+                    continue
+                step = sign * np.array(c.frame[:3]) * (-float(c.dist) + self.START_GAP)
+                if body not in push or np.linalg.norm(step) > np.linalg.norm(push[body]):
+                    push[body] = step
+            if not push:
+                break
+            for body, step in push.items():
+                a = free_root[body]
+                d.qpos[a:a + 3] += step
+        mujoco.mj_forward(m, d)
 
     def new_uid(self, item: str) -> str:
         self._uid += 1

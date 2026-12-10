@@ -227,18 +227,21 @@ class Robot:
         return self._cmd("/walk", {"vx": vx, "vy": vy, "yaw_rate": yaw_rate, "seconds": seconds, "wait": wait})
 
     # ------------------------------------- a wheeled humanoid's base, torso and head
-    def drive(self, vx: float = 0.0, yaw_rate: float = 0.0, seconds: float = 1.0, wait: bool = True) -> dict:
-        """A wheeled robot (the RB-Y1): drive forward at vx (m/s, negative backs up) turning at
-        yaw_rate (rad/s, counter-clockwise) for `seconds`, then stop. Send it to the whole robot."""
-        return self._cmd("/drive", {"vx": vx, "yaw_rate": yaw_rate, "seconds": seconds, "wait": wait})
+    def drive(self, vx: float = 0.0, yaw_rate: float = 0.0, seconds: float = 1.0, wait: bool = True,
+              vy: float = 0.0) -> dict:
+        """A wheeled robot (the RB-Y1, the G2): drive forward at vx (m/s, negative backs up)
+        turning at yaw_rate (rad/s, counter-clockwise) for `seconds`, then stop. vy (m/s, to the
+        left): sideways, for a base with steered wheels (the G2). Send it to the whole robot."""
+        return self._cmd("/drive", {"vx": vx, "vy": vy, "yaw_rate": yaw_rate, "seconds": seconds, "wait": wait})
 
     def move_torso(self, joints, speed: float | None = None, wait: bool = True) -> dict:
-        """The RB-Y1's torso: move its 6 joints to these angles (rad). speed: rad/s, at most the
-        joints' own limits. Send it to the whole robot."""
+        """A wheeled humanoid's torso (the RB-Y1: 6 joints, the G2: 5): move its joints to these
+        angles (rad). speed: rad/s, at most the joints' own limits. Send it to the whole robot."""
         return self._cmd("/torso", {"joints": list(map(float, joints)), "speed": speed, "wait": wait})
 
     def move_head(self, joints, speed: float | None = None, wait: bool = True) -> dict:
-        """The RB-Y1's head: pan and tilt (rad). Send it to the whole robot."""
+        """A wheeled humanoid's head (the RB-Y1: pan and tilt; the G2: yaw, roll, pitch), in rad.
+        Send it to the whole robot."""
         return self._cmd("/head", {"joints": list(map(float, joints)), "speed": speed, "wait": wait})
 
     # --------------------------------------------------------------- cameras

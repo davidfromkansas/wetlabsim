@@ -118,11 +118,12 @@ DOCS_LEVELS = ("standard", "assisted")
 # The robots with a "standard" kit (the maker's own documents): the model folder each gets.
 STANDARD_KITS = {"franka": "franka_emika_panda", "aloha": "aloha", "fr3_duo": "franka_fr3_duo", "g1": "unitree_g1",
                  "piper": "agilex_piper", "n220": "comau_n220", "crx30ia": "fanuc_crx30ia",
-                 "rby1": "rainbow_robotics_rby1", "lite3": "deep_robotics_lite3", "m20": "deep_robotics_m20"}
+                 "rby1": "rainbow_robotics_rby1", "g2": "agibot_g2", "lite3": "deep_robotics_lite3", "m20": "deep_robotics_m20"}
 # The arms from MuJoCo Menagerie: their own model folders, plus the gripper we mount on some.
 from .menagerie_arms import ARMS as _MENAGERIE_ARMS
 STANDARD_KITS.update({r: a["folder"] for r, a in _MENAGERIE_ARMS.items()})
-KIT_GRIPPERS = {r: {"robotiq": "robotiq_2f85", "franka_hand": "franka_hand"}[a["add"]]
+KIT_GRIPPERS = {r: {"robotiq": "robotiq_2f85", "franka_hand": "franka_hand", "rg2": "onrobot_rg2",
+                    "hand_e": "robotiq_hand_e"}[a["add"]]
                 for r, a in _MENAGERIE_ARMS.items() if a.get("add")}
 # Left out of the robot model folder: notes, and for the ALOHA Menagerie's table scene and
 # its MJX patches (the robot only, as for the Franka).
@@ -192,7 +193,7 @@ def prepare_workspace(workspace: pathlib.Path, client: pathlib.Path, robot: str,
         shutil.copytree(ROOT / "wetlabsim" / "assets" / kit, workspace / "robot_model",
                         ignore=shutil.ignore_patterns(*KIT_LEAVE_OUT))
         grip = KIT_GRIPPERS.get(robot)
-        if grip == "robotiq_2f85":
+        if grip in ("robotiq_2f85", "onrobot_rg2", "robotiq_hand_e"):
             shutil.copytree(ROOT / "wetlabsim" / "assets" / grip, workspace / "robot_model" / grip,
                             ignore=shutil.ignore_patterns(*KIT_LEAVE_OUT))
         elif grip == "franka_hand":   # the hand's file and its meshes from the Panda's folder
@@ -367,7 +368,7 @@ def main(argv=None):
     # the full package, whose scene and simulator code would reveal where everything is.
     info = _eval_call(args.url, token, "/info")
     robot = info.get("robot_id", "ur5e")
-    if args.agent == "jev" and robot in ("aloha", "fr3_duo", "g1", "rby1"):
+    if args.agent == "jev" and robot in ("aloha", "fr3_duo", "g1", "rby1", "g2"):
         raise SystemExit("Jev drives one arm at a time; it can't run a two-arm robot yet")
     workspace = pathlib.Path(tempfile.mkdtemp(prefix=f"wetlab-{run_id}-"))
     client = pathlib.Path(tempfile.mkdtemp(prefix=f"wetlab-{run_id}-client-"))

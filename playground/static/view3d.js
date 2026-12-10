@@ -212,7 +212,7 @@ export function start({stage, base = '', onReady}) {
     if (themed && g.name === 'floor') {
       mat.color.set(0x101e29); mat.specular.set(0x587482); mat.shininess = 95;
     } else if (g.tex >= 0) {
-      const uni = g.type === 'plane' && g.texuniform;
+      const uni = (g.type === 'plane' || g.type === 'box') && g.texuniform;   // (Space mode's deck is a box)
       mat.map = texture(g.tex, texhash[String(g.tex)], uni ? 2 * (s[0] || 40) * g.texrepeat[0] : g.texrepeat[0],
                         uni ? 2 * (s[1] || 40) * g.texrepeat[1] : g.texrepeat[1], src, q);
     }
@@ -302,7 +302,25 @@ export function start({stage, base = '', onReady}) {
     V.bodies = bodies; V.skins = skins; V.version = sc.version; V.lcd = lcd; V.lcdBits = ''; V.lcdColors = sc.lcd || [];
     if (DP && DP.untilScene) previewOff();     // the dropped object is in the world now
     glassRoom.visible = !!sc.floorfx;
+    setSpace(!!sc.space);
     if (!V.ready) { V.ready = true; onReady && onReady(); }
+  }
+  // Space mode: the view from orbit (Earth below, stars, the Sun), the same sky the robots'
+  // cameras see as MuJoCo's skybox (playground/tools/make_space_sky.py draws both). It is a
+  // sphere around the camera, turned so the picture's top is +z.
+  let spaceSky = null;
+  function setSpace(on) {
+    if (on && !spaceSky) {
+      const tex = new THREE.TextureLoader().load('/pg/static/space_sky.jpg?v=1');
+      tex.colorSpace = THREE.SRGBColorSpace;
+      spaceSky = new THREE.Mesh(new THREE.SphereGeometry(120, 96, 48),
+        new THREE.MeshBasicMaterial({map: tex, side: THREE.BackSide, depthWrite: false, fog: false}));
+      spaceSky.rotation.x = Math.PI / 2; spaceSky.renderOrder = -1; spaceSky.frustumCulled = false;
+      scene.add(spaceSky);
+    }
+    if (spaceSky) spaceSky.visible = on;
+    scene.background = new THREE.Color(on ? 0x000000 : 0x071019);
+    V.space = on;
   }
   // Free the old worlds after the new one has been drawn: their shaders are then in use again
   // by the new world's materials, so they aren't thrown away and rebuilt.
@@ -528,6 +546,7 @@ export function start({stage, base = '', onReady}) {
     roomClock.value = performance.now() / 1000;
     if (glassRoom.visible && automaton.advance(roomClock.value)) gridFlow.needsUpdate = true;
 
+    if (spaceSky && spaceSky.visible) spaceSky.position.copy(camera.position);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }

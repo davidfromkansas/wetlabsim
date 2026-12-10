@@ -76,7 +76,7 @@ body.sgOpen .emptyfloor,body.sgPanel .emptyfloor{display:none!important}
 #sgCard .it svg{flex:none;color:#9CA3AF}
 #sgCard .it:hover,#sgCard .it.on{background:rgba(17,24,39,.06)}
 #sgCard .it mark{background:#DBEAFE;color:inherit;border-radius:3px;font-weight:600}
-#sgCard .st4{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:2px 10px 8px}
+#sgCard .st4{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:2px 10px 8px}
 #sgCard .s4{border-radius:10px;border:0;padding:0;background:#fff;box-shadow:0 0 0 1px #E5E7EB;overflow:hidden;font:600 12.5px Inter,sans-serif;color:#111827;cursor:pointer;text-align:left;transition:box-shadow 140ms,opacity 140ms,transform 120ms ease-out}
 #sgCard .s4:hover{box-shadow:0 0 0 1px #9CA3AF}
 #sgCard .s4:active{transform:scale(.98)}
@@ -188,7 +188,7 @@ const XS = '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 16 16" f
 const CHEV = '<svg aria-hidden="true" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="#4B5563" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg>';
 const SEND = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 const CLOCK = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
-const PIC = {franka: '/pg/static/robot_franka.png', ur5e: '/pg/static/robot_ur5e.png', aloha: '/pg/static/robot_aloha.png', fr3_duo: '/pg/static/robot_fr3_duo.png', g1: '/pg/static/robot_g1.png', piper: '/pg/static/robot_piper.png', n220: '/pg/static/robot_n220.png', crx30ia: '/pg/static/robot_crx30ia.png', rby1: '/pg/static/robot_rby1.png'};
+const PIC = {franka: '/pg/static/robot_franka.png', ur5e: '/pg/static/robot_ur5e.png', aloha: '/pg/static/robot_aloha.png', fr3_duo: '/pg/static/robot_fr3_duo.png', g1: '/pg/static/robot_g1.png', piper: '/pg/static/robot_piper.png', n220: '/pg/static/robot_n220.png', crx30ia: '/pg/static/robot_crx30ia.png', rby1: '/pg/static/robot_rby1.png', g2: '/pg/static/robot_g2.png'};
 const LOGO = {anthropic: '/static/anthropic.svg', openai: '/static/openai.svg', google: '/static/google.png'};
 const CO = {anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google'};
 
@@ -212,6 +212,7 @@ const PRESETS = [
   {k: 'factory', name: 'Factory', sub: 'Sort parts', img: '/pg/static/scene_factory.jpg', words: 'factory assembly line conveyor parts sort sorting warehouse boxes totes pallet forklift gearbox'},
   {k: 'car', name: 'Car assembly', sub: 'Fit a wheel', img: '/pg/static/scene_car.jpg', words: 'car assembly automotive wheel hood vehicle auto engine brake garage'},
   {k: 'farm', name: 'Farm', sub: 'Pack the harvest', img: '/pg/static/scene_farm.jpg', words: 'farm farming harvest produce vegetable vegetables fruit tomato tomatoes lettuce strawberry strawberries greenhouse packhouse crop crops agriculture plant planting seed seedling hydroponic compost'},
+  {k: 'space', name: 'Space', sub: 'Three arms in orbit', img: '/pg/static/scene_space.jpg', words: 'space orbit orbital outer zero gravity weightless satellite cubesat astronaut nasa hubble station iss rocket'},
 ];
 const LABS = [
   {k: 'wetrobo_x', name: 'Incubator lab X', sub: 'WetRobo', img: '/pg/static/wetrobo/lab_x.jpg', words: 'lab laboratory incubator petri dish bottle biology wetrobo cell culture'},
