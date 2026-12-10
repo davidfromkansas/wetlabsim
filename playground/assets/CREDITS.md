@@ -21,6 +21,8 @@ Items marked "Built in-house" we modelled ourselves in Blender (`playground/tool
 - **atech SimReady assets** (atech): https://huggingface.co/datasets/atechdev/simready-assets
 - **Google Scanned Objects, as MuJoCo models** (gso): https://github.com/kevinzakka/mujoco_scanned_objects (meshes and textures CC BY 4.0, Google; MJCF MIT, Kevin Zakka)
 - **RoboCasa kitchen objects** (robocasa): https://github.com/robocasa/robocasa (assets CC BY 4.0; objects as RoboCasa loads them, `playground/tools/export_robocasa.py`); its Lightwheel objects and its fixtures are from NVIDIA's https://huggingface.co/datasets/nvidia/PhysicalAI-Robotics-Manipulation-Objects-Kitchen-MJCF (CC BY 4.0)
+- **NASA 3D Resources** (nasa3d): https://github.com/nasa/NASA-3D-Resources ("free and without copyright"; NASA's media usage guidelines: https://www.nasa.gov/nasa-brand-center/images-and-media/). The Space tab's satellites, CubeSats, EVA tools, spacecraft and astronaut, converted by `playground/tools/build_space.py` at their real size and mass. NASA does not endorse this project.
+- **Space mode's Earth**: NASA Blue Marble, NASA Earth Observatory (public domain; Wikimedia Commons "Whole world - land and oceans 12000.jpg"), in the orbit sky drawn by `playground/tools/make_space_sky.py`.
 
 ## Citations
 

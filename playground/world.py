@@ -34,6 +34,13 @@ from . import wetrobo as WR
 FLOOR_HALF = 15.0
 FLOOR_TEXTURE = Path(__file__).resolve().parent / "textures" / "lab_floor.png"
 FLOOR_PATCH = 4 * 0.3048          # metres the picture covers
+# Space mode (the Space switch in Scene settings: no gravity, no air): the sky is the view from
+# low Earth orbit, and the floor is an orbital platform's deck plating, as wide as the usable floor
+# and no wider, with open space past its edges (playground/tools/make_space_sky.py draws both).
+SPACE_SKY = Path(__file__).resolve().parent / "textures" / "space_sky"
+SPACE_DECK = Path(__file__).resolve().parent / "textures" / "space_deck.png"
+SPACE_DECK_PATCH = 2.0            # metres the deck picture covers (2 x 2 one-metre panels)
+SPACE_SUN = (-0.55, 0.45, -0.70)  # the sunlight's direction, from the Sun in the sky picture
 TABLE_UID = "table"     # (older saved scenes) the one table a robot stood on
 # Kept clear around a robot's base when a station starts with items, or when an arm is swapped in.
 BASE_CLEARANCE = 0.25
@@ -128,6 +135,13 @@ KINDS = {
     # A steel workbench with a cupboard under it.
     "workbench": {"label": "Workbench", "table": "workbench", "turn": math.pi / 2, "robot_xy": (-0.2, 0.0),
                   "layout": []},
+    # Space mode's bench: the stainless lab bench as a work bench bolted to an orbital platform's
+    # deck, a CubeSat, a 2U CubeSat and an EVA power tool laid on it (they stay put until touched:
+    # there is no gravity to hold them, and none to make them fall).
+    "orbital": {"label": "Orbital work bench", "table": "lab_bench", "turn": math.pi / 2, "robot_xy": (-0.2, 0.0),
+                "layout": [("space_wrench", 0.15, -0.3, 0.0),
+                           ("space_ratchet", 0.12, 0.1, 0.0),
+                           ("space_pistol_grip_tool", 0.12, 0.5, math.pi / 2)]},
     # A robot on its own, with no table: dropped straight onto the floor, a table or a piece of
     # furniture. The station's place is the robot's base; Station.ground is the height of what it
     # stands on. A table arm dropped on the floor stands on a steel stand at table height.
@@ -624,14 +638,53 @@ def prop_class() -> dict:
     return ST.material(PROP, "prop", _SETTINGS.get())
 
 
+def _space_world_xml(cfg) -> str:
+    """The world in Space mode: the orbit sky (a MuJoCo skybox from six pictures), hard sunlight
+    from the Sun in it plus soft fill, and the deck: a box (not a plane, whose collision would
+    reach past the deck's edge forever) as wide as the usable floor, its top at z = 0. Physics
+    settings are the session's own, as on Earth."""
+    sky = " ".join(f'file{k}="{SPACE_SKY / (k + ".png")}"' for k in ("right", "left", "up", "down", "front", "back"))
+    sx, sy, sz = SPACE_SUN
+    return f"""
+<mujoco model="playground">
+  <compiler angle="radian" autolimits="true"/>
+  <size memory="512M"/>
+  <option {_xml_attrs(ST.option_attrs(OPTION, cfg))}><flag {_xml_attrs(ST.flag_attrs(S.FLAGS, cfg))}/></option>
+  {_defaults_xml(cfg)}
+  <visual>
+    <global offwidth="1920" offheight="1200" azimuth="150" elevation="-25"/>
+    <headlight ambient="0.32 0.33 0.36" diffuse="0.25 0.25 0.25" specular="0.05 0.05 0.05"/>
+    <quality shadowsize="4096"/>
+    <map znear="0.01" zfar="50"/>
+  </visual>
+  <asset>
+    <texture name="space_sky" type="skybox" {sky}/>
+    <texture name="floor" type="2d" file="{SPACE_DECK}"/>
+    <material name="floor" texture="floor" texrepeat="{1 / SPACE_DECK_PATCH:.4f} {1 / SPACE_DECK_PATCH:.4f}" texuniform="true" reflectance="0" specular="0.35" shininess="0.3"/>
+  </asset>
+  <worldbody>
+    <light type="directional" pos="{-sx * 6:.3f} {-sy * 6:.3f} {-sz * 6:.3f}" dir="{sx} {sy} {sz}" diffuse="0.85 0.83 0.78" specular="0.3 0.3 0.3" castshadow="true"/>
+    <light type="directional" pos="0 0 -4" dir="0 0 1" diffuse="0.12 0.16 0.24" castshadow="false"/>
+    <geom name="floor" type="box" size="{FLOOR_HALF} {FLOOR_HALF} 0.02" pos="0 0 -0.02" material="floor" class="bench"/>
+  </worldbody>
+</mujoco>
+"""
+
+
+def _defaults_xml(cfg) -> str:
+    return ("<default>"
+            + "".join(f'<default class="{n}"><geom {_xml_attrs(ST.material(p, n, cfg))}/></default>'
+                      for n, p in S.MATERIALS.items())
+            + f'<default class="prop"><geom {_xml_attrs(prop_class())}/></default>'
+            + f'<default class="furniture"><geom {_xml_attrs(ST.material(FURNITURE, "furniture", cfg))}/></default>'
+            + "</default>")
+
+
 def _world_xml() -> str:
     cfg = _SETTINGS.get()
-    defaults = ("<default>"
-                + "".join(f'<default class="{n}"><geom {_xml_attrs(ST.material(p, n, cfg))}/></default>'
-                          for n, p in S.MATERIALS.items())
-                + f'<default class="prop"><geom {_xml_attrs(prop_class())}/></default>'
-                + f'<default class="furniture"><geom {_xml_attrs(ST.material(FURNITURE, "furniture", cfg))}/></default>'
-                + "</default>")
+    if ST.is_space(cfg):
+        return _space_world_xml(cfg)
+    defaults = _defaults_xml(cfg)
     return f"""
 <mujoco model="playground">
   <compiler angle="radian" autolimits="true"/>
@@ -1397,8 +1450,33 @@ def build(placed: list[Placed], stations: list[Station], settings: dict | None =
         S.MATERIAL_CHANGES.reset(tok2)
 
 
+SPACE_DECK_MARGIN = 1.2    # m of deck past the outermost station or floor object
+SPACE_DECK_MIN = 1.5       # m, the smallest deck's half width
+
+
+def _fit_space_deck(world: mujoco.MjSpec, placed: list[Placed], stations: list[Station]):
+    """In Space mode the deck is only as big as what stands on it: the stations' floor areas and
+    fixed furniture set on the floor, with a margin, so Earth and the stars show past its edges as
+    they would from a platform in orbit. Free objects (a drifting satellite, an astronaut) float,
+    so they don't widen the deck. (Rebuilt with the world on every edit.)"""
+    pts = [p for st in stations for p in st.area_points(3)]
+    pts += [tuple(p.pos[:2]) for p in placed
+            if p.pos[2] < 0.05 and catalog.item(p.item)["fixed"]]
+    if not pts:
+        pts = [(0.0, 0.0)]
+    P = np.asarray(pts, float)
+    lo = np.maximum(P.min(0) - SPACE_DECK_MARGIN, -FLOOR_HALF)
+    hi = np.minimum(P.max(0) + SPACE_DECK_MARGIN, FLOOR_HALF)
+    c, h = (lo + hi) / 2, np.maximum((hi - lo) / 2, SPACE_DECK_MIN)
+    g = world.geom("floor")
+    g.size = [float(h[0]), float(h[1]), 0.02]
+    g.pos = [float(c[0]), float(c[1]), -0.02]
+
+
 def _build(placed: list[Placed], stations: list[Station]) -> mujoco.MjModel:
     world = mujoco.MjSpec.from_string(_world_xml())
+    if ST.is_space(_SETTINGS.get()):
+        _fit_space_deck(world, placed, stations)
     cache: set = set()
     for st in stations:
         add_station(world, st, cache)

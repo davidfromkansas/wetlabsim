@@ -1303,7 +1303,7 @@ def _start_queued():
                 else:
                     # (a free LIBERO room: the room's own site sheet, your task, no goal check)
                     r.start(job["task"], job["model"], sess.sim.libero_sheet(st.uid) if st.libero else
-                            site.site_sheet(sess.sim.placed, st, sess.sim.stations), job["limit"])
+                            site.site_sheet(sess.sim.placed, st, sess.sim.stations, space=ST.is_space(sess.sim.settings)), job["limit"])
                     if st.wetrobo and st.task:      # WetRobo: its goal check watched while the run goes
                         r.info["wetrobo"] = {"task": st.task, "lab": st.wetrobo, "robot": st.robot}
                         threading.Thread(target=_watch_bench, args=(sess, st.uid, r, "wetrobo",
@@ -1856,7 +1856,9 @@ class PGHandler(Handler):
             m, ver = self.sim.m, self.sim._model_ver
             ro = getattr(self.sim, "readouts", None)
         out = S3.scene(m, ver)
-        out["floorfx"] = self.sim.scene_mode == "free"      # the Tron floor, drawn by the page
+        space = ST.is_space(self.sim.settings)
+        out["space"] = space                                 # Space mode: the orbit sky, no Tron floor
+        out["floorfx"] = self.sim.scene_mode == "free" and not space   # the Tron floor, drawn by the page
         out["lcd"] = ro.colors if ro else []                 # scales' screen digits: lit, unlit colours
         return out
 
