@@ -305,8 +305,8 @@ def avocado():
     p = Part("avocado")
     p.visual((V, F, UV), dict(rgba=[1, 1, 1, 1], roughness=0.6, metallic=0.0), _texture("scan_avocado_albedo.png"))
     p.collide([trimesh.Trimesh(V, F).convex_hull])
-    # An 11 cm Hass avocado weighs about 200 g.
-    return _write("fs_avocado", [p], [0.20])
+    # The scan is half an avocado (cut, stone in); a whole Hass is about 200 g, so half ~100 g.
+    return _write("fs_avocado", [p], [0.10])
 
 
 # ---------------------------------------------------------------- vine trellis frames
@@ -351,7 +351,7 @@ ROWS = {**{k: (v[1], "Furniture", False, True) for k, v in BENCHES.items()},
         "fs_strawberry": ("Strawberry (RoboFarmSim)", "Kitchen", False, False),
         "fs_lettuce": ("Butterhead lettuce", "Kitchen", False, False),
         "fs_lettuce_red": ("Red leaf lettuce", "Kitchen", False, False),
-        "fs_avocado": ("Avocado (scan)", "Kitchen", False, False),
+        "fs_avocado": ("Avocado half (scan)", "Kitchen", False, False),
         **{k: (v[1], "Outdoor", False, True) for k, v in TRELLIS.items()},
         "fs_harvest_crate": ("Vented harvest crate", "Bins & Trays", True, False),
         "fs_grow_tray": ("Propagation tray", "Bins & Trays", True, False),
