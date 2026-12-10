@@ -1,0 +1,113 @@
+{
+ "links": {
+  "base": {
+   "visual_tris": 4796,
+   "mass": 4.517
+  },
+  "link1": {
+   "visual_tris": 8020,
+   "mass": 10.673
+  },
+  "link2": {
+   "visual_tris": 28582,
+   "mass": 11.472
+  },
+  "link3": {
+   "visual_tris": 8238,
+   "mass": 4.162
+  },
+  "link4": {
+   "visual_tris": 17142,
+   "mass": 3.969
+  },
+  "link5": {
+   "visual_tris": 6704,
+   "mass": 2.509
+  },
+  "link6": {
+   "visual_tris": 2612,
+   "mass": 1.305
+  }
+ },
+ "joints": {
+  "joint1": {
+   "range_deg": [
+    -179.9,
+    179.9
+   ],
+   "kp": 143239.4,
+   "kv": 5729.58,
+   "effort": 400.0,
+   "velocity_deg_s": 120.0,
+   "equivalent_inertia": 0.22904756665229797
+  },
+  "joint2": {
+   "range_deg": [
+    -179.9,
+    179.9
+   ],
+   "kp": 143239.4,
+   "kv": 5729.58,
+   "effort": 400.0,
+   "velocity_deg_s": 120.0,
+   "equivalent_inertia": 0.4014209508895874
+  },
+  "joint3": {
+   "range_deg": [
+    -270.0,
+    270.0
+   ],
+   "kp": 143239.4,
+   "kv": 5729.58,
+   "effort": 200.0,
+   "velocity_deg_s": 180.0,
+   "equivalent_inertia": 6.857311725616455
+  },
+  "joint4": {
+   "range_deg": [
+    -190.0,
+    190.0
+   ],
+   "kp": 143239.4,
+   "kv": 5729.58,
+   "effort": 60.0,
+   "velocity_deg_s": 180.0,
+   "equivalent_inertia": 2.4946463108062744
+  },
+  "joint5": {
+   "range_deg": [
+    -179.9,
+    179.9
+   ],
+   "kp": 143239.4,
+   "kv": 5729.58,
+   "effort": 60.0,
+   "velocity_deg_s": 180.0,
+   "equivalent_inertia": 1.8863009214401245
+  },
+  "joint6": {
+   "range_deg": [
+    -225.0,
+    225.0
+   ],
+   "kp": 143239.4,
+   "kv": 5729.58,
+   "effort": 60.0,
+   "velocity_deg_s": 180.0,
+   "equivalent_inertia": 0.06743499636650085
+  }
+ },
+ "flange": {
+  "pos": [
+   0.16,
+   0.0,
+   0.0
+  ],
+  "quat": [
+   0.707107,
+   0.0,
+   0.707107,
+   0.0
+  ]
+ }
+}

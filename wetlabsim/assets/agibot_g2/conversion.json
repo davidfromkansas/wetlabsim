@@ -1,0 +1,833 @@
+{
+ "bodies": {
+  "base_link": {
+   "visual_tris": 5830,
+   "mass": 80.0
+  },
+  "body_link1": {
+   "visual_tris": 1704,
+   "mass": 10.0
+  },
+  "body_link2": {
+   "visual_tris": 1976,
+   "mass": 12.4
+  },
+  "body_link3": {
+   "visual_tris": 100,
+   "mass": 7.3
+  },
+  "body_link4": {
+   "visual_tris": 2636,
+   "mass": 6.25
+  },
+  "body_link5": {
+   "visual_tris": 4306,
+   "mass": 7.9
+  },
+  "head_link1": {
+   "visual_tris": 44,
+   "mass": 0.24564
+  },
+  "head_link2": {
+   "visual_tris": 44,
+   "mass": 0.0945
+  },
+  "head_link3": {
+   "visual_tris": 4148,
+   "mass": 2.5
+  },
+  "arm_l_link1": {
+   "visual_tris": 1214,
+   "mass": 2.17
+  },
+  "arm_l_link2": {
+   "visual_tris": 2500,
+   "mass": 1.9
+  },
+  "arm_l_link3": {
+   "visual_tris": 2578,
+   "mass": 1.86
+  },
+  "arm_l_link4": {
+   "visual_tris": 3738,
+   "mass": 1.027
+  },
+  "arm_l_link5": {
+   "visual_tris": 3180,
+   "mass": 1.276
+  },
+  "arm_l_link6": {
+   "visual_tris": 240,
+   "mass": 0.813
+  },
+  "arm_l_link7": {
+   "visual_tris": 4999,
+   "mass": 0.312
+  },
+  "gripper_l_camera_link": {
+   "visual_tris": 5000,
+   "mass": 0.22805
+  },
+  "gripper_l_base_link": {
+   "visual_tris": 4991,
+   "mass": 0.23588
+  },
+  "gripper_l_inner_link1": {
+   "visual_tris": 4996,
+   "mass": 0.02543
+  },
+  "gripper_l_inner_link3": {
+   "visual_tris": 4998,
+   "mass": 0.00401
+  },
+  "gripper_l_inner_link4": {
+   "visual_tris": 4998,
+   "mass": 0.01803
+  },
+  "gripper_l_inner_link2": {
+   "visual_tris": 4998,
+   "mass": 0.02259
+  },
+  "gripper_l_outer_link1": {
+   "visual_tris": 4996,
+   "mass": 0.02543
+  },
+  "gripper_l_outer_link3": {
+   "visual_tris": 4998,
+   "mass": 0.00401
+  },
+  "gripper_l_outer_link4": {
+   "visual_tris": 5197,
+   "mass": 0.03583
+  },
+  "gripper_l_outer_link2": {
+   "visual_tris": 4998,
+   "mass": 0.02514
+  },
+  "arm_r_link1": {
+   "visual_tris": 1214,
+   "mass": 2.17
+  },
+  "arm_r_link2": {
+   "visual_tris": 2500,
+   "mass": 1.9
+  },
+  "arm_r_link3": {
+   "visual_tris": 2578,
+   "mass": 1.86
+  },
+  "arm_r_link4": {
+   "visual_tris": 3738,
+   "mass": 1.027
+  },
+  "arm_r_link5": {
+   "visual_tris": 3180,
+   "mass": 1.276
+  },
+  "arm_r_link6": {
+   "visual_tris": 240,
+   "mass": 0.813
+  },
+  "arm_r_link7": {
+   "visual_tris": 4998,
+   "mass": 0.312
+  },
+  "gripper_r_camera_link": {
+   "visual_tris": 5000,
+   "mass": 0.22805
+  },
+  "gripper_r_base_link": {
+   "visual_tris": 4991,
+   "mass": 0.23588
+  },
+  "gripper_r_inner_link1": {
+   "visual_tris": 4996,
+   "mass": 0.02543
+  },
+  "gripper_r_inner_link3": {
+   "visual_tris": 4998,
+   "mass": 0.00401
+  },
+  "gripper_r_inner_link4": {
+   "visual_tris": 4998,
+   "mass": 0.01803
+  },
+  "gripper_r_inner_link2": {
+   "visual_tris": 4998,
+   "mass": 0.02259
+  },
+  "gripper_r_outer_link1": {
+   "visual_tris": 4996,
+   "mass": 0.02543
+  },
+  "gripper_r_outer_link3": {
+   "visual_tris": 4998,
+   "mass": 0.00401
+  },
+  "gripper_r_outer_link4": {
+   "visual_tris": 5197,
+   "mass": 0.03583
+  },
+  "gripper_r_outer_link2": {
+   "visual_tris": 4998,
+   "mass": 0.02514
+  },
+  "chassis_lwheel_front_link1": {
+   "visual_tris": 98,
+   "mass": 0.59301
+  },
+  "chassis_lwheel_front_link2": {
+   "visual_tris": 380,
+   "mass": 3.6283
+  },
+  "chassis_rwheel_front_link1": {
+   "visual_tris": 98,
+   "mass": 0.59301
+  },
+  "chassis_rwheel_front_link2": {
+   "visual_tris": 380,
+   "mass": 3.6283
+  },
+  "chassis_rwheel_rear_link1": {
+   "visual_tris": 98,
+   "mass": 0.59301
+  },
+  "chassis_rwheel_rear_link2": {
+   "visual_tris": 380,
+   "mass": 3.6283
+  },
+  "chassis_lwheel_rear_link1": {
+   "visual_tris": 98,
+   "mass": 0.59301
+  },
+  "chassis_lwheel_rear_link2": {
+   "visual_tris": 380,
+   "mass": 3.6283
+  },
+  "arm_base_link": {
+   "mass": 0.001
+  },
+  "arm_l_end_link": {
+   "mass": 0.001
+  },
+  "arm_r_end_link": {
+   "mass": 0.001
+  },
+  "head_base_link": {
+   "mass": 0.001
+  },
+  "chassis_link": {
+   "mass": 0.001
+  }
+ },
+ "joints": {
+  "idx01_body_joint1": {
+   "type": "hinge",
+   "range": [
+    -1.0822000100357272,
+    0.00010000000032203891
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 99999.98438677735,
+    "kv": 999.9999094375895,
+    "effort": 50.0
+   }
+  },
+  "idx02_body_joint2": {
+   "type": "hinge",
+   "range": [
+    -0.00010000000032203891,
+    2.65300006525615
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 99999.98438677735,
+    "kv": 999.9999094375895,
+    "effort": 50.0
+   }
+  },
+  "idx03_body_joint3": {
+   "type": "hinge",
+   "range": [
+    -1.9070000412350614,
+    1.0390000084661977
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 99999.98438677735,
+    "kv": 999.9999094375895,
+    "effort": 50.0
+   }
+  },
+  "idx04_body_joint4": {
+   "type": "hinge",
+   "range": [
+    -0.436399990579784,
+    0.436399990579784
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 99999.98438677735,
+    "kv": 999.9999094375895,
+    "effort": 50.0
+   }
+  },
+  "idx05_body_joint5": {
+   "type": "hinge",
+   "range": [
+    -3.045600077362323,
+    3.045600077362323
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 99999.98438677735,
+    "kv": 999.9999094375895,
+    "effort": 50.0
+   }
+  },
+  "idx11_head_joint1": {
+   "type": "hinge",
+   "range": [
+    -0.7810000194362097,
+    0.7810000194362097
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 999.9999094375895,
+    "kv": 20.000002833280426,
+    "effort": 50.0
+   }
+  },
+  "idx12_head_joint2": {
+   "type": "hinge",
+   "range": [
+    -0.15100000209548864,
+    0.15100000209548864
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 999.9999094375895,
+    "kv": 20.000002833280426,
+    "effort": 50.0
+   }
+  },
+  "idx13_head_joint3": {
+   "type": "hinge",
+   "range": [
+    -0.018099999578777008,
+    0.5230999988156406
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 999.9999094375895,
+    "kv": 20.000002833280426,
+    "effort": 50.0
+   }
+  },
+  "idx21_arm_l_joint1": {
+   "type": "hinge",
+   "range": [
+    -3.0717999898504136,
+    3.0717999898504136
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 40000.00074882465,
+    "kv": 600.0002625833313,
+    "effort": 108.0
+   }
+  },
+  "idx22_arm_l_joint2": {
+   "type": "hinge",
+   "range": [
+    -2.059499968945996,
+    2.059499968945996
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 40000.00074882465,
+    "kv": 600.0002625833313,
+    "effort": 108.0
+   }
+  },
+  "idx23_arm_l_joint3": {
+   "type": "hinge",
+   "range": [
+    -3.0717999898504136,
+    3.0717999898504136
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 15000.001155073458,
+    "kv": 219.9999833547605,
+    "effort": 35.0
+   }
+  },
+  "idx24_arm_l_joint4": {
+   "type": "hinge",
+   "range": [
+    -2.4958999262362664,
+    1.0123000209044175
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 15000.001155073458,
+    "kv": 219.9999833547605,
+    "effort": 35.0
+   }
+  },
+  "idx25_arm_l_joint5": {
+   "type": "hinge",
+   "range": [
+    -3.0717999898504136,
+    3.0717999898504136
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 15000.001155073458,
+    "kv": 219.9999833547605,
+    "effort": 35.0
+   }
+  },
+  "idx26_arm_l_joint6": {
+   "type": "hinge",
+   "range": [
+    -1.0123000209044175,
+    1.0123000209044175
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 7999.997526972289,
+    "kv": 99.99998684564545,
+    "effort": 18.0
+   }
+  },
+  "idx27_arm_l_joint7": {
+   "type": "hinge",
+   "range": [
+    -1.5358999949252068,
+    1.5358999949252068
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 7999.997526972289,
+    "kv": 99.99998684564545,
+    "effort": 18.0
+   }
+  },
+  "idx31_gripper_l_inner_joint1": {
+   "type": "hinge",
+   "range": [
+    -0.7853981633974483,
+    0.0
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 1000.0000187206163,
+    "kv": 9.99999970909292,
+    "effort": 10.0
+   }
+  },
+  "idx32_gripper_l_inner_joint3": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx33_gripper_l_inner_joint4": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx39_gripper_l_inner_joint0": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx41_gripper_l_outer_joint1": {
+   "type": "hinge",
+   "range": [
+    0.0,
+    0.7853981633974483
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx42_gripper_l_outer_joint3": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx43_gripper_l_outer_joint4": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx49_gripper_l_outer_joint0": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx61_arm_r_joint1": {
+   "type": "hinge",
+   "range": [
+    -3.0717999898504136,
+    3.0717999898504136
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 40000.00074882465,
+    "kv": 600.0002625833313,
+    "effort": 108.0
+   }
+  },
+  "idx62_arm_r_joint2": {
+   "type": "hinge",
+   "range": [
+    -2.059499968945996,
+    2.059499968945996
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 40000.00074882465,
+    "kv": 600.0002625833313,
+    "effort": 108.0
+   }
+  },
+  "idx63_arm_r_joint3": {
+   "type": "hinge",
+   "range": [
+    -3.0717999898504136,
+    3.0717999898504136
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 15000.001155073458,
+    "kv": 219.9999833547605,
+    "effort": 35.0
+   }
+  },
+  "idx64_arm_r_joint4": {
+   "type": "hinge",
+   "range": [
+    -2.4958999262362664,
+    1.0123000209044175
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 15000.001155073458,
+    "kv": 219.9999833547605,
+    "effort": 35.0
+   }
+  },
+  "idx65_arm_r_joint5": {
+   "type": "hinge",
+   "range": [
+    -3.0717999898504136,
+    3.0717999898504136
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 15000.001155073458,
+    "kv": 219.9999833547605,
+    "effort": 35.0
+   }
+  },
+  "idx66_arm_r_joint6": {
+   "type": "hinge",
+   "range": [
+    -1.0123000209044175,
+    1.0123000209044175
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 7999.997526972289,
+    "kv": 99.99998684564545,
+    "effort": 18.0
+   }
+  },
+  "idx67_arm_r_joint7": {
+   "type": "hinge",
+   "range": [
+    -1.5358999949252068,
+    1.5358999949252068
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 7999.997526972289,
+    "kv": 99.99998684564545,
+    "effort": 18.0
+   }
+  },
+  "idx71_gripper_r_inner_joint1": {
+   "type": "hinge",
+   "range": [
+    -0.7853981633974483,
+    0.0
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 1000.0000187206163,
+    "kv": 9.99999970909292,
+    "effort": 10.0
+   }
+  },
+  "idx72_gripper_r_inner_joint3": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx73_gripper_r_inner_joint4": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx79_gripper_r_inner_joint0": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx81_gripper_r_outer_joint1": {
+   "type": "hinge",
+   "range": [
+    0.0,
+    0.7853981633974483
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx82_gripper_r_outer_joint3": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx83_gripper_r_outer_joint4": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx89_gripper_r_outer_joint0": {
+   "type": "hinge",
+   "range": [
+    -2.0000000233456094,
+    2.0000000233456094
+   ],
+   "damping": 2.8647890090942383,
+   "frictionloss": 0.30000001192092896
+  },
+  "idx111_chassis_lwheel_front_joint1": {
+   "type": "hinge",
+   "range": [
+    -2.970000124549917,
+    2.970000124549917
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 0.0,
+    "kv": 0.0,
+    "effort": 15.0
+   }
+  },
+  "idx112_chassis_lwheel_front_joint2": {
+   "type": "hinge",
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 0.0,
+    "kv": 0.0,
+    "effort": 8.0
+   }
+  },
+  "idx131_chassis_rwheel_front_joint1": {
+   "type": "hinge",
+   "range": [
+    -2.970000124549917,
+    2.970000124549917
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 0.0,
+    "kv": 0.0,
+    "effort": 15.0
+   }
+  },
+  "idx132_chassis_rwheel_front_joint2": {
+   "type": "hinge",
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 0.0,
+    "kv": 0.0,
+    "effort": 8.0
+   }
+  },
+  "idx141_chassis_rwheel_rear_joint1": {
+   "type": "hinge",
+   "range": [
+    -2.970000124549917,
+    2.970000124549917
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 0.0,
+    "kv": 0.0,
+    "effort": 15.0
+   }
+  },
+  "idx142_chassis_rwheel_rear_joint2": {
+   "type": "hinge",
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 0.0,
+    "kv": 0.0,
+    "effort": 8.0
+   }
+  },
+  "idx121_chassis_lwheel_rear_joint1": {
+   "type": "hinge",
+   "range": [
+    -2.970000124549917,
+    2.970000124549917
+   ],
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 0.0,
+    "kv": 0.0,
+    "effort": 15.0
+   }
+  },
+  "idx122_chassis_lwheel_rear_joint2": {
+   "type": "hinge",
+   "frictionloss": 0.30000001192092896,
+   "drive": {
+    "kp": 0.0,
+    "kv": 0.0,
+    "effort": 8.0
+   }
+  }
+ },
+ "mimic": {
+  "idx32_gripper_l_inner_joint3": {
+   "follows": "idx31_gripper_l_inner_joint1",
+   "c0": 0.0,
+   "c1": 0.10000000149011612
+  },
+  "idx33_gripper_l_inner_joint4": {
+   "follows": "idx31_gripper_l_inner_joint1",
+   "c0": 0.0,
+   "c1": 0.25
+  },
+  "idx39_gripper_l_inner_joint0": {
+   "follows": "idx31_gripper_l_inner_joint1",
+   "c0": 0.0,
+   "c1": -0.699999988079071
+  },
+  "idx41_gripper_l_outer_joint1": {
+   "follows": "idx31_gripper_l_inner_joint1",
+   "c0": 0.0,
+   "c1": -1.0
+  },
+  "idx42_gripper_l_outer_joint3": {
+   "follows": "idx31_gripper_l_inner_joint1",
+   "c0": 0.0,
+   "c1": 0.10000000149011612
+  },
+  "idx43_gripper_l_outer_joint4": {
+   "follows": "idx31_gripper_l_inner_joint1",
+   "c0": 0.0,
+   "c1": -0.25
+  },
+  "idx49_gripper_l_outer_joint0": {
+   "follows": "idx31_gripper_l_inner_joint1",
+   "c0": 0.0,
+   "c1": 0.699999988079071
+  },
+  "idx72_gripper_r_inner_joint3": {
+   "follows": "idx71_gripper_r_inner_joint1",
+   "c0": 0.0,
+   "c1": 0.10000000149011612
+  },
+  "idx73_gripper_r_inner_joint4": {
+   "follows": "idx71_gripper_r_inner_joint1",
+   "c0": 0.0,
+   "c1": 0.25
+  },
+  "idx79_gripper_r_inner_joint0": {
+   "follows": "idx71_gripper_r_inner_joint1",
+   "c0": 0.0,
+   "c1": -0.699999988079071
+  },
+  "idx81_gripper_r_outer_joint1": {
+   "follows": "idx71_gripper_r_inner_joint1",
+   "c0": 0.0,
+   "c1": -1.0
+  },
+  "idx82_gripper_r_outer_joint3": {
+   "follows": "idx71_gripper_r_inner_joint1",
+   "c0": 0.0,
+   "c1": 0.10000000149011612
+  },
+  "idx83_gripper_r_outer_joint4": {
+   "follows": "idx71_gripper_r_inner_joint1",
+   "c0": 0.0,
+   "c1": -0.25
+  },
+  "idx89_gripper_r_outer_joint0": {
+   "follows": "idx71_gripper_r_inner_joint1",
+   "c0": 0.0,
+   "c1": 0.699999988079071
+  }
+ },
+ "colliders_switched_off": [
+  "/g2_omnipicker/Geometry/base_link/body_link1/Cube",
+  "/g2_omnipicker/Geometry/base_link/body_link1/Cylinder",
+  "/g2_omnipicker/Geometry/base_link/body_link1/tn__Cube001_VB",
+  "/g2_omnipicker/Geometry/base_link/body_link1/tn__Cube002_VB",
+  "/g2_omnipicker/Geometry/base_link/body_link1/tn__Cylinder001_XH"
+ ],
+ "self_collision": false
+}

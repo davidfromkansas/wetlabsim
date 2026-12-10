@@ -1,0 +1,412 @@
+<mujoco model="onrobot_rg2">
+  <compiler angle="radian" meshdir="assets" autolimits="true" />
+  <default>
+    <mesh inertia="shell" />
+    <default class="onrobot_rg2">
+      <general dyntype="none" biastype="affine" />
+      <default class="visual">
+        <geom type="mesh" contype="0" conaffinity="0" group="2" />
+      </default>
+      <default class="collision">
+        <geom group="3" />
+      </default>
+    </default>
+  </default>
+  <asset>
+    <material name="c0" rgba="0.051 0.051 0.051 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_0" file="base_link_0.obj" />
+    <material name="c1" rgba="0.55 0.57 0.6 1" specular="0.8" shininess="0.6" reflectance="0.06" />
+    <mesh name="base_link_1" file="base_link_1.obj" />
+    <material name="c2" rgba="0.376 0.342 0.301 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_2" file="base_link_2.obj" />
+    <material name="c3" rgba="0.067 0.337 0.701 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_3" file="base_link_3.obj" />
+    <material name="c4" rgba="0.591 0.638 0.855 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_4" file="base_link_4.obj" />
+    <material name="c5" rgba="0.216 0.216 0.216 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_5" file="base_link_5.obj" />
+    <material name="c6" rgba="0.445 0.445 0.445 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_6" file="base_link_6.obj" />
+    <material name="c7" rgba="0.159 0.552 1 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_7" file="base_link_7.obj" />
+    <material name="c8" rgba="1 1 1 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_8" file="base_link_8.obj" />
+    <mesh name="body_link_0" file="body_link_0.obj" />
+    <material name="c9" rgba="0.527 0.527 0.527 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="body_link_1" file="body_link_1.obj" />
+    <material name="c10" rgba="0.019 0.022 0.024 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="body_link_2" file="body_link_2.obj" />
+    <mesh name="body_link_3" file="body_link_3.obj" />
+    <mesh name="body_link_4" file="body_link_4.obj" />
+    <mesh name="right_outer_proximal_finger_link_0" file="right_outer_proximal_finger_link_0.obj" />
+    <mesh name="right_finger_cover_arm_link_0" file="right_finger_cover_arm_link_0.obj" />
+    <mesh name="right_finger_cover_link_0" file="right_finger_cover_link_0.obj" />
+    <mesh name="right_finger_base_link_0" file="right_finger_base_link_0.obj" />
+    <mesh name="right_finger_tip_link_0" file="right_finger_tip_link_0.obj" />
+    <mesh name="left_outer_proximal_finger_link_0" file="left_outer_proximal_finger_link_0.obj" />
+    <mesh name="left_finger_cover_arm_link_0" file="left_finger_cover_arm_link_0.obj" />
+    <mesh name="left_finger_cover_link_0" file="left_finger_cover_link_0.obj" />
+    <mesh name="left_finger_base_link_0" file="left_finger_base_link_0.obj" />
+    <mesh name="left_finger_tip_link_0" file="left_finger_tip_link_0.obj" />
+    <mesh name="right_inner_proximal_finger_link_0" file="right_inner_proximal_finger_link_0.obj" />
+    <mesh name="left_inner_proximal_finger_link_0" file="left_inner_proximal_finger_link_0.obj" />
+    <mesh name="base_link_col_0" file="base_link_col_0.obj" />
+    <mesh name="base_link_col_1" file="base_link_col_1.obj" />
+    <mesh name="base_link_col_2" file="base_link_col_2.obj" />
+    <mesh name="base_link_col_3" file="base_link_col_3.obj" />
+    <mesh name="base_link_col_4" file="base_link_col_4.obj" />
+    <mesh name="base_link_col_5" file="base_link_col_5.obj" />
+    <mesh name="body_link_col_0" file="body_link_col_0.obj" />
+    <mesh name="body_link_col_1" file="body_link_col_1.obj" />
+    <mesh name="body_link_col_2" file="body_link_col_2.obj" />
+    <mesh name="body_link_col_3" file="body_link_col_3.obj" />
+    <mesh name="body_link_col_4" file="body_link_col_4.obj" />
+    <mesh name="body_link_col_5" file="body_link_col_5.obj" />
+    <mesh name="right_outer_proximal_finger_link_col_0" file="right_outer_proximal_finger_link_col_0.obj" />
+    <mesh name="right_outer_proximal_finger_link_col_1" file="right_outer_proximal_finger_link_col_1.obj" />
+    <mesh name="right_outer_proximal_finger_link_col_2" file="right_outer_proximal_finger_link_col_2.obj" />
+    <mesh name="right_outer_proximal_finger_link_col_3" file="right_outer_proximal_finger_link_col_3.obj" />
+    <mesh name="right_outer_proximal_finger_link_col_4" file="right_outer_proximal_finger_link_col_4.obj" />
+    <mesh name="right_outer_proximal_finger_link_col_5" file="right_outer_proximal_finger_link_col_5.obj" />
+    <mesh name="right_finger_cover_arm_link_col_0" file="right_finger_cover_arm_link_col_0.obj" />
+    <mesh name="right_finger_cover_arm_link_col_1" file="right_finger_cover_arm_link_col_1.obj" />
+    <mesh name="right_finger_cover_arm_link_col_2" file="right_finger_cover_arm_link_col_2.obj" />
+    <mesh name="right_finger_cover_arm_link_col_3" file="right_finger_cover_arm_link_col_3.obj" />
+    <mesh name="right_finger_cover_arm_link_col_4" file="right_finger_cover_arm_link_col_4.obj" />
+    <mesh name="right_finger_cover_arm_link_col_5" file="right_finger_cover_arm_link_col_5.obj" />
+    <mesh name="right_finger_cover_link_col_0" file="right_finger_cover_link_col_0.obj" />
+    <mesh name="right_finger_cover_link_col_1" file="right_finger_cover_link_col_1.obj" />
+    <mesh name="right_finger_cover_link_col_2" file="right_finger_cover_link_col_2.obj" />
+    <mesh name="right_finger_cover_link_col_3" file="right_finger_cover_link_col_3.obj" />
+    <mesh name="right_finger_cover_link_col_4" file="right_finger_cover_link_col_4.obj" />
+    <mesh name="right_finger_cover_link_col_5" file="right_finger_cover_link_col_5.obj" />
+    <mesh name="right_finger_base_link_col_0" file="right_finger_base_link_col_0.obj" />
+    <mesh name="right_finger_base_link_col_1" file="right_finger_base_link_col_1.obj" />
+    <mesh name="right_finger_base_link_col_2" file="right_finger_base_link_col_2.obj" />
+    <mesh name="right_finger_base_link_col_3" file="right_finger_base_link_col_3.obj" />
+    <mesh name="right_finger_base_link_col_4" file="right_finger_base_link_col_4.obj" />
+    <mesh name="right_finger_base_link_col_5" file="right_finger_base_link_col_5.obj" />
+    <mesh name="right_finger_tip_link_col_0" file="right_finger_tip_link_col_0.obj" />
+    <mesh name="right_finger_tip_link_col_1" file="right_finger_tip_link_col_1.obj" />
+    <mesh name="right_finger_tip_link_col_2" file="right_finger_tip_link_col_2.obj" />
+    <mesh name="right_finger_tip_link_col_3" file="right_finger_tip_link_col_3.obj" />
+    <mesh name="right_finger_tip_link_col_4" file="right_finger_tip_link_col_4.obj" />
+    <mesh name="right_finger_tip_link_col_5" file="right_finger_tip_link_col_5.obj" />
+    <mesh name="left_outer_proximal_finger_link_col_0" file="left_outer_proximal_finger_link_col_0.obj" />
+    <mesh name="left_outer_proximal_finger_link_col_1" file="left_outer_proximal_finger_link_col_1.obj" />
+    <mesh name="left_outer_proximal_finger_link_col_2" file="left_outer_proximal_finger_link_col_2.obj" />
+    <mesh name="left_outer_proximal_finger_link_col_3" file="left_outer_proximal_finger_link_col_3.obj" />
+    <mesh name="left_outer_proximal_finger_link_col_4" file="left_outer_proximal_finger_link_col_4.obj" />
+    <mesh name="left_outer_proximal_finger_link_col_5" file="left_outer_proximal_finger_link_col_5.obj" />
+    <mesh name="left_finger_cover_arm_link_col_0" file="left_finger_cover_arm_link_col_0.obj" />
+    <mesh name="left_finger_cover_arm_link_col_1" file="left_finger_cover_arm_link_col_1.obj" />
+    <mesh name="left_finger_cover_arm_link_col_2" file="left_finger_cover_arm_link_col_2.obj" />
+    <mesh name="left_finger_cover_arm_link_col_3" file="left_finger_cover_arm_link_col_3.obj" />
+    <mesh name="left_finger_cover_arm_link_col_4" file="left_finger_cover_arm_link_col_4.obj" />
+    <mesh name="left_finger_cover_arm_link_col_5" file="left_finger_cover_arm_link_col_5.obj" />
+    <mesh name="left_finger_cover_link_col_0" file="left_finger_cover_link_col_0.obj" />
+    <mesh name="left_finger_cover_link_col_1" file="left_finger_cover_link_col_1.obj" />
+    <mesh name="left_finger_cover_link_col_2" file="left_finger_cover_link_col_2.obj" />
+    <mesh name="left_finger_cover_link_col_3" file="left_finger_cover_link_col_3.obj" />
+    <mesh name="left_finger_cover_link_col_4" file="left_finger_cover_link_col_4.obj" />
+    <mesh name="left_finger_cover_link_col_5" file="left_finger_cover_link_col_5.obj" />
+    <mesh name="left_finger_base_link_col_0" file="left_finger_base_link_col_0.obj" />
+    <mesh name="left_finger_base_link_col_1" file="left_finger_base_link_col_1.obj" />
+    <mesh name="left_finger_base_link_col_2" file="left_finger_base_link_col_2.obj" />
+    <mesh name="left_finger_base_link_col_3" file="left_finger_base_link_col_3.obj" />
+    <mesh name="left_finger_base_link_col_4" file="left_finger_base_link_col_4.obj" />
+    <mesh name="left_finger_base_link_col_5" file="left_finger_base_link_col_5.obj" />
+    <mesh name="left_finger_tip_link_col_0" file="left_finger_tip_link_col_0.obj" />
+    <mesh name="left_finger_tip_link_col_1" file="left_finger_tip_link_col_1.obj" />
+    <mesh name="left_finger_tip_link_col_2" file="left_finger_tip_link_col_2.obj" />
+    <mesh name="left_finger_tip_link_col_3" file="left_finger_tip_link_col_3.obj" />
+    <mesh name="left_finger_tip_link_col_4" file="left_finger_tip_link_col_4.obj" />
+    <mesh name="left_finger_tip_link_col_5" file="left_finger_tip_link_col_5.obj" />
+    <mesh name="right_inner_proximal_finger_link_col_0" file="right_inner_proximal_finger_link_col_0.obj" />
+    <mesh name="right_inner_proximal_finger_link_col_1" file="right_inner_proximal_finger_link_col_1.obj" />
+    <mesh name="right_inner_proximal_finger_link_col_2" file="right_inner_proximal_finger_link_col_2.obj" />
+    <mesh name="right_inner_proximal_finger_link_col_3" file="right_inner_proximal_finger_link_col_3.obj" />
+    <mesh name="right_inner_proximal_finger_link_col_4" file="right_inner_proximal_finger_link_col_4.obj" />
+    <mesh name="right_inner_proximal_finger_link_col_5" file="right_inner_proximal_finger_link_col_5.obj" />
+    <mesh name="left_inner_proximal_finger_link_col_0" file="left_inner_proximal_finger_link_col_0.obj" />
+    <mesh name="left_inner_proximal_finger_link_col_1" file="left_inner_proximal_finger_link_col_1.obj" />
+    <mesh name="left_inner_proximal_finger_link_col_2" file="left_inner_proximal_finger_link_col_2.obj" />
+    <mesh name="left_inner_proximal_finger_link_col_3" file="left_inner_proximal_finger_link_col_3.obj" />
+    <mesh name="left_inner_proximal_finger_link_col_4" file="left_inner_proximal_finger_link_col_4.obj" />
+    <mesh name="left_inner_proximal_finger_link_col_5" file="left_inner_proximal_finger_link_col_5.obj" />
+  </asset>
+  <worldbody>
+    <body name="base_link" childclass="onrobot_rg2">
+      <inertial pos="-0.001312 -0.000557 0.017632" quat="0.704838 -0.001477 -0.004702 -0.709351" mass="0.193452" diaginertia="5.66545e-05 5.90774e-05 9.97593e-05" />
+      <geom class="visual" mesh="base_link_0" material="c0" />
+      <geom class="visual" mesh="base_link_1" material="c1" />
+      <geom class="visual" mesh="base_link_2" material="c2" />
+      <geom class="visual" mesh="base_link_3" material="c3" />
+      <geom class="visual" mesh="base_link_4" material="c4" />
+      <geom class="visual" mesh="base_link_5" material="c5" />
+      <geom class="visual" mesh="base_link_6" material="c6" />
+      <geom class="visual" mesh="base_link_7" material="c7" />
+      <geom class="visual" mesh="base_link_8" material="c8" />
+      <geom class="collision" name="base_link_collision_0" type="mesh" mesh="base_link_col_0" />
+      <geom class="collision" name="base_link_collision_1" type="mesh" mesh="base_link_col_1" />
+      <geom class="collision" name="base_link_collision_2" type="mesh" mesh="base_link_col_2" />
+      <geom class="collision" name="base_link_collision_3" type="mesh" mesh="base_link_col_3" />
+      <geom class="collision" name="base_link_collision_4" type="mesh" mesh="base_link_col_4" />
+      <geom class="collision" name="base_link_collision_5" type="mesh" mesh="base_link_col_5" />
+      <body name="body_link" pos="0 0 0.04734" quat="0.707107 0 -0.707107 0">
+        <inertial pos="0.03614 -4.3e-05 -5.2e-05" quat="0.707204 0.706994 -0.002608 0.004025" mass="0.463837" diaginertia="0.000112594 0.000318368 0.000394117" />
+        <geom class="visual" mesh="body_link_0" material="c1" />
+        <geom class="visual" mesh="body_link_1" material="c9" />
+        <geom class="visual" mesh="body_link_2" material="c10" />
+        <geom class="visual" mesh="body_link_3" material="c3" />
+        <geom class="visual" mesh="body_link_4" material="c8" />
+        <geom class="collision" name="body_link_collision_0" type="mesh" mesh="body_link_col_0" />
+        <geom class="collision" name="body_link_collision_1" type="mesh" mesh="body_link_col_1" />
+        <geom class="collision" name="body_link_collision_2" type="mesh" mesh="body_link_col_2" />
+        <geom class="collision" name="body_link_collision_3" type="mesh" mesh="body_link_col_3" />
+        <geom class="collision" name="body_link_collision_4" type="mesh" mesh="body_link_col_4" />
+        <geom class="collision" name="body_link_collision_5" type="mesh" mesh="body_link_col_5" />
+        <body name="right_outer_proximal_finger_link" pos="0.076 0 -0.01695" quat="0.612371 -0.612374 0.353554 0.353553">
+          <inertial pos="0.054943 -0.0025 0.0003" quat="1 0 0 0" mass="0.00095" diaginertia="4.40551e-09 4.40551e-09 6.16606e-09" />
+          <joint name="finger_joint" type="hinge" pos="0 0 0" axis="0 0 1" ref="1.0472" range="0 1.22278" armature="0.005" />
+          <geom class="visual" mesh="right_outer_proximal_finger_link_0" material="c1" />
+          <geom class="collision" name="right_outer_proximal_finger_link_collision_0" type="mesh" mesh="right_outer_proximal_finger_link_col_0" />
+          <geom class="collision" name="right_outer_proximal_finger_link_collision_1" type="mesh" mesh="right_outer_proximal_finger_link_col_1" />
+          <geom class="collision" name="right_outer_proximal_finger_link_collision_2" type="mesh" mesh="right_outer_proximal_finger_link_col_2" />
+          <geom class="collision" name="right_outer_proximal_finger_link_collision_3" type="mesh" mesh="right_outer_proximal_finger_link_col_3" />
+          <geom class="collision" name="right_outer_proximal_finger_link_collision_4" type="mesh" mesh="right_outer_proximal_finger_link_col_4" />
+          <geom class="collision" name="right_outer_proximal_finger_link_collision_5" type="mesh" mesh="right_outer_proximal_finger_link_col_5" />
+          <body name="right_finger_cover_arm_link" pos="0.0200248 8.99498e-05 0" quat="0.866025 0 0 -0.5">
+            <inertial pos="0.004027 -0.002266 7.5e-05" quat="0.966369 1.3e-05 4e-06 0.257158" mass="0.000275" diaginertia="1.7737e-09 3.79489e-09 4.77853e-09" />
+            <joint name="right_finger_cover_arm_joint" type="hinge" pos="0 0 0" axis="0 0 1" ref="-1.0472" range="-3.14159 3.14159" />
+            <geom class="visual" mesh="right_finger_cover_arm_link_0" material="c0" />
+            <geom class="collision" name="right_finger_cover_arm_link_collision_0" type="mesh" mesh="right_finger_cover_arm_link_col_0" />
+            <geom class="collision" name="right_finger_cover_arm_link_collision_1" type="mesh" mesh="right_finger_cover_arm_link_col_1" />
+            <geom class="collision" name="right_finger_cover_arm_link_collision_2" type="mesh" mesh="right_finger_cover_arm_link_col_2" />
+            <geom class="collision" name="right_finger_cover_arm_link_collision_3" type="mesh" mesh="right_finger_cover_arm_link_col_3" />
+            <geom class="collision" name="right_finger_cover_arm_link_collision_4" type="mesh" mesh="right_finger_cover_arm_link_col_4" />
+            <geom class="collision" name="right_finger_cover_arm_link_collision_5" type="mesh" mesh="right_finger_cover_arm_link_col_5" />
+            <body name="right_finger_cover_link" pos="0.00825 -0.00475001 0" quat="0.866025 0 0 0.5">
+              <inertial pos="0.016046 -0.001173 -0.0003" quat="0.999035 -1e-06 0 0.043913" mass="0.002386" diaginertia="4.12631e-08 3.95452e-07 4.31045e-07" />
+              <joint name="right_finger_cover_joint" type="hinge" pos="0 0 0" axis="0 0 1" ref="1.0472" range="-3.14159 3.14159" />
+              <geom class="visual" mesh="right_finger_cover_link_0" material="c0" />
+              <geom class="collision" name="right_finger_cover_link_collision_0" type="mesh" mesh="right_finger_cover_link_col_0" />
+              <geom class="collision" name="right_finger_cover_link_collision_1" type="mesh" mesh="right_finger_cover_link_col_1" />
+              <geom class="collision" name="right_finger_cover_link_collision_2" type="mesh" mesh="right_finger_cover_link_col_2" />
+              <geom class="collision" name="right_finger_cover_link_collision_3" type="mesh" mesh="right_finger_cover_link_col_3" />
+              <geom class="collision" name="right_finger_cover_link_collision_4" type="mesh" mesh="right_finger_cover_link_col_4" />
+              <geom class="collision" name="right_finger_cover_link_collision_5" type="mesh" mesh="right_finger_cover_link_col_5" />
+            </body>
+          </body>
+          <body name="right_finger_base_link" pos="0.0549432 -0.0025 0" quat="0.866025 0 0 -0.5">
+            <inertial pos="0.019039 -0.007349 -0.0003" quat="0.701268 0.701258 0.090718 -0.09072" mass="0.011344" diaginertia="2.29396e-07 2.56167e-06 2.57691e-06" />
+            <joint name="right_finger_base_joint" type="hinge" pos="0 0 0" axis="0 0 1" ref="-1.0472" range="-3.14159 3.14159" />
+            <geom class="visual" mesh="right_finger_base_link_0" material="c1" />
+            <geom class="collision" name="right_finger_base_link_collision_0" type="mesh" mesh="right_finger_base_link_col_0" />
+            <geom class="collision" name="right_finger_base_link_collision_1" type="mesh" mesh="right_finger_base_link_col_1" />
+            <geom class="collision" name="right_finger_base_link_collision_2" type="mesh" mesh="right_finger_base_link_col_2" />
+            <geom class="collision" name="right_finger_base_link_collision_3" type="mesh" mesh="right_finger_base_link_col_3" />
+            <geom class="collision" name="right_finger_base_link_collision_4" type="mesh" mesh="right_finger_base_link_col_4" />
+            <geom class="collision" name="right_finger_base_link_collision_5" type="mesh" mesh="right_finger_base_link_col_5" />
+            <body name="right_finger_tip_link" pos="0.0365 -0.0145 -0.0003" quat="0.707107 0.707107 0 0">
+              <inertial pos="0.000874 0 0.000217" quat="0.999982 0 -0.006037 0" mass="0.004351" diaginertia="1.83133e-07 3.17535e-07 4.526e-07" />
+              <geom class="visual" mesh="right_finger_tip_link_0" material="c0" />
+              <geom class="collision" name="right_finger_tip_link_collision_0" type="mesh" mesh="right_finger_tip_link_col_0" />
+              <geom class="collision" name="right_finger_tip_link_collision_1" type="mesh" mesh="right_finger_tip_link_col_1" />
+              <geom class="collision" name="right_finger_tip_link_collision_2" type="mesh" mesh="right_finger_tip_link_col_2" />
+              <geom class="collision" name="right_finger_tip_link_collision_3" type="mesh" mesh="right_finger_tip_link_col_3" />
+              <geom class="collision" name="right_finger_tip_link_collision_4" type="mesh" mesh="right_finger_tip_link_col_4" />
+              <geom class="collision" name="right_finger_tip_link_collision_5" type="mesh" mesh="right_finger_tip_link_col_5" />
+            </body>
+          </body>
+        </body>
+        <body name="left_outer_proximal_finger_link" pos="0.076 0 0.01705" quat="0.612372 0.612372 -0.353553 0.353553">
+          <inertial pos="0.054943 -0.0025 0.0003" quat="1 0 0 0" mass="0.00095" diaginertia="4.40551e-09 4.40551e-09 6.16606e-09" />
+          <joint name="left_outer_proximal_finger_joint" type="hinge" pos="0 0 0" axis="0 0 1" ref="1.0472" range="0 1.22278" armature="0.005" />
+          <geom class="visual" mesh="left_outer_proximal_finger_link_0" material="c1" />
+          <geom class="collision" name="left_outer_proximal_finger_link_collision_0" type="mesh" mesh="left_outer_proximal_finger_link_col_0" />
+          <geom class="collision" name="left_outer_proximal_finger_link_collision_1" type="mesh" mesh="left_outer_proximal_finger_link_col_1" />
+          <geom class="collision" name="left_outer_proximal_finger_link_collision_2" type="mesh" mesh="left_outer_proximal_finger_link_col_2" />
+          <geom class="collision" name="left_outer_proximal_finger_link_collision_3" type="mesh" mesh="left_outer_proximal_finger_link_col_3" />
+          <geom class="collision" name="left_outer_proximal_finger_link_collision_4" type="mesh" mesh="left_outer_proximal_finger_link_col_4" />
+          <geom class="collision" name="left_outer_proximal_finger_link_collision_5" type="mesh" mesh="left_outer_proximal_finger_link_col_5" />
+          <body name="left_finger_cover_arm_link" pos="0.0200248 8.99498e-05 0" quat="0.866025 0 0 -0.5">
+            <inertial pos="0.003982 -0.002346 0.000525" quat="0.96579 -1.3e-05 -4e-06 0.259326" mass="0.000275" diaginertia="1.7737e-09 3.79489e-09 4.77853e-09" />
+            <joint name="left_finger_cover_arm_joint" type="hinge" pos="0 0 0" axis="0 0 1" ref="-1.0472" range="-3.14159 3.14159" />
+            <geom class="visual" mesh="left_finger_cover_arm_link_0" material="c0" />
+            <geom class="collision" name="left_finger_cover_arm_link_collision_0" type="mesh" mesh="left_finger_cover_arm_link_col_0" />
+            <geom class="collision" name="left_finger_cover_arm_link_collision_1" type="mesh" mesh="left_finger_cover_arm_link_col_1" />
+            <geom class="collision" name="left_finger_cover_arm_link_collision_2" type="mesh" mesh="left_finger_cover_arm_link_col_2" />
+            <geom class="collision" name="left_finger_cover_arm_link_collision_3" type="mesh" mesh="left_finger_cover_arm_link_col_3" />
+            <geom class="collision" name="left_finger_cover_arm_link_collision_4" type="mesh" mesh="left_finger_cover_arm_link_col_4" />
+            <geom class="collision" name="left_finger_cover_arm_link_collision_5" type="mesh" mesh="left_finger_cover_arm_link_col_5" />
+            <body name="left_finger_cover_link" pos="0.00825 -0.00475 0" quat="0.866025 0 0 0.5">
+              <inertial pos="0.016046 -0.001173 0.010813" quat="0.999017 -0.004431 0.004365 0.043891" mass="0.001193" diaginertia="2.06187e-08 1.97725e-07 2.15539e-07" />
+              <joint name="left_finger_cover_joint" type="hinge" pos="0 0 0" axis="0 0 1" ref="1.0472" range="-3.14159 3.14159" />
+              <geom class="visual" mesh="left_finger_cover_link_0" material="c0" />
+              <geom class="collision" name="left_finger_cover_link_collision_0" type="mesh" mesh="left_finger_cover_link_col_0" />
+              <geom class="collision" name="left_finger_cover_link_collision_1" type="mesh" mesh="left_finger_cover_link_col_1" />
+              <geom class="collision" name="left_finger_cover_link_collision_2" type="mesh" mesh="left_finger_cover_link_col_2" />
+              <geom class="collision" name="left_finger_cover_link_collision_3" type="mesh" mesh="left_finger_cover_link_col_3" />
+              <geom class="collision" name="left_finger_cover_link_collision_4" type="mesh" mesh="left_finger_cover_link_col_4" />
+              <geom class="collision" name="left_finger_cover_link_collision_5" type="mesh" mesh="left_finger_cover_link_col_5" />
+            </body>
+          </body>
+          <body name="left_finger_base_link" pos="0.054943 -0.0025 0" quat="0.866025 0 0 -0.5">
+            <inertial pos="0.019039 -0.007349 0.0003" quat="0.701268 0.701258 0.090718 -0.09072" mass="0.011344" diaginertia="2.29396e-07 2.56167e-06 2.57691e-06" />
+            <joint name="left_finger_base_joint" type="hinge" pos="0 0 0" axis="0 0 1" ref="-1.0472" range="-3.14159 3.14159" />
+            <geom class="visual" mesh="left_finger_base_link_0" material="c1" />
+            <geom class="collision" name="left_finger_base_link_collision_0" type="mesh" mesh="left_finger_base_link_col_0" />
+            <geom class="collision" name="left_finger_base_link_collision_1" type="mesh" mesh="left_finger_base_link_col_1" />
+            <geom class="collision" name="left_finger_base_link_collision_2" type="mesh" mesh="left_finger_base_link_col_2" />
+            <geom class="collision" name="left_finger_base_link_collision_3" type="mesh" mesh="left_finger_base_link_col_3" />
+            <geom class="collision" name="left_finger_base_link_collision_4" type="mesh" mesh="left_finger_base_link_col_4" />
+            <geom class="collision" name="left_finger_base_link_collision_5" type="mesh" mesh="left_finger_base_link_col_5" />
+            <body name="left_finger_tip_link" pos="0.0365 -0.0145 0.0003" quat="0.707107 0.707107 0 0">
+              <inertial pos="0.000874 0 0.000217" quat="0.999982 0 -0.006037 0" mass="0.004351" diaginertia="1.83133e-07 3.17535e-07 4.526e-07" />
+              <geom class="visual" mesh="left_finger_tip_link_0" material="c0" />
+              <geom class="collision" name="left_finger_tip_link_collision_0" type="mesh" mesh="left_finger_tip_link_col_0" />
+              <geom class="collision" name="left_finger_tip_link_collision_1" type="mesh" mesh="left_finger_tip_link_col_1" />
+              <geom class="collision" name="left_finger_tip_link_collision_2" type="mesh" mesh="left_finger_tip_link_col_2" />
+              <geom class="collision" name="left_finger_tip_link_collision_3" type="mesh" mesh="left_finger_tip_link_col_3" />
+              <geom class="collision" name="left_finger_tip_link_collision_4" type="mesh" mesh="left_finger_tip_link_col_4" />
+              <geom class="collision" name="left_finger_tip_link_collision_5" type="mesh" mesh="left_finger_tip_link_col_5" />
+            </body>
+          </body>
+        </body>
+        <body name="right_inner_proximal_finger_link" pos="0.0925 0 -0.00745" quat="0.612372 -0.612372 0.353553 0.353553">
+          <inertial pos="0.024342 -0.00151 0" quat="0.706909 -0.706909 0.01673 0.01673" mass="0.011053" diaginertia="5.19488e-07 4.16791e-06 4.59099e-06" />
+          <joint name="right_inner_proximal_finger_joint" type="hinge" pos="0 0 0" axis="0 0 1" ref="1.0472" range="-3.14159 3.14159" />
+          <geom class="visual" mesh="right_inner_proximal_finger_link_0" material="c1" />
+          <geom class="collision" name="right_inner_proximal_finger_link_collision_0" type="mesh" mesh="right_inner_proximal_finger_link_col_0" />
+          <geom class="collision" name="right_inner_proximal_finger_link_collision_1" type="mesh" mesh="right_inner_proximal_finger_link_col_1" />
+          <geom class="collision" name="right_inner_proximal_finger_link_collision_2" type="mesh" mesh="right_inner_proximal_finger_link_col_2" />
+          <geom class="collision" name="right_inner_proximal_finger_link_collision_3" type="mesh" mesh="right_inner_proximal_finger_link_col_3" />
+          <geom class="collision" name="right_inner_proximal_finger_link_collision_4" type="mesh" mesh="right_inner_proximal_finger_link_col_4" />
+          <geom class="collision" name="right_inner_proximal_finger_link_collision_5" type="mesh" mesh="right_inner_proximal_finger_link_col_5" />
+        </body>
+        <body name="left_inner_proximal_finger_link" pos="0.0925 0 0.00755" quat="0.612372 0.612372 -0.353553 0.353553">
+          <inertial pos="0.024342 -0.00151 0" quat="0.706909 -0.706909 0.01673 0.01673" mass="0.011053" diaginertia="5.19488e-07 4.16791e-06 4.59099e-06" />
+          <joint name="left_inner_proximal_finger_joint" type="hinge" pos="0 0 0" axis="0 0 1" ref="1.0472" range="-3.14159 3.14159" />
+          <geom class="visual" mesh="left_inner_proximal_finger_link_0" material="c1" />
+          <geom class="collision" name="left_inner_proximal_finger_link_collision_0" type="mesh" mesh="left_inner_proximal_finger_link_col_0" />
+          <geom class="collision" name="left_inner_proximal_finger_link_collision_1" type="mesh" mesh="left_inner_proximal_finger_link_col_1" />
+          <geom class="collision" name="left_inner_proximal_finger_link_collision_2" type="mesh" mesh="left_inner_proximal_finger_link_col_2" />
+          <geom class="collision" name="left_inner_proximal_finger_link_collision_3" type="mesh" mesh="left_inner_proximal_finger_link_col_3" />
+          <geom class="collision" name="left_inner_proximal_finger_link_collision_4" type="mesh" mesh="left_inner_proximal_finger_link_col_4" />
+          <geom class="collision" name="left_inner_proximal_finger_link_collision_5" type="mesh" mesh="left_inner_proximal_finger_link_col_5" />
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="base_link" body2="body_link" />
+    <exclude body1="body_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="body_link" body2="left_outer_proximal_finger_link" />
+    <exclude body1="body_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="body_link" body2="right_outer_proximal_finger_link" />
+    <exclude body1="left_finger_base_link" body2="left_finger_tip_link" />
+    <exclude body1="left_finger_base_link" body2="left_outer_proximal_finger_link" />
+    <exclude body1="left_finger_cover_arm_link" body2="left_finger_cover_link" />
+    <exclude body1="left_finger_cover_arm_link" body2="left_outer_proximal_finger_link" />
+    <exclude body1="right_finger_base_link" body2="right_finger_tip_link" />
+    <exclude body1="right_finger_base_link" body2="right_outer_proximal_finger_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="right_finger_cover_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="right_outer_proximal_finger_link" />
+    <exclude body1="base_link" body2="right_outer_proximal_finger_link" />
+    <exclude body1="base_link" body2="right_finger_cover_arm_link" />
+    <exclude body1="base_link" body2="right_finger_cover_link" />
+    <exclude body1="base_link" body2="right_finger_base_link" />
+    <exclude body1="base_link" body2="right_finger_tip_link" />
+    <exclude body1="base_link" body2="left_outer_proximal_finger_link" />
+    <exclude body1="base_link" body2="left_finger_cover_arm_link" />
+    <exclude body1="base_link" body2="left_finger_cover_link" />
+    <exclude body1="base_link" body2="left_finger_base_link" />
+    <exclude body1="base_link" body2="left_finger_tip_link" />
+    <exclude body1="base_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="base_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="body_link" body2="right_finger_cover_arm_link" />
+    <exclude body1="body_link" body2="right_finger_cover_link" />
+    <exclude body1="body_link" body2="right_finger_base_link" />
+    <exclude body1="body_link" body2="right_finger_tip_link" />
+    <exclude body1="body_link" body2="left_finger_cover_arm_link" />
+    <exclude body1="body_link" body2="left_finger_cover_link" />
+    <exclude body1="body_link" body2="left_finger_base_link" />
+    <exclude body1="body_link" body2="left_finger_tip_link" />
+    <exclude body1="right_outer_proximal_finger_link" body2="right_finger_cover_link" />
+    <exclude body1="right_outer_proximal_finger_link" body2="right_finger_tip_link" />
+    <exclude body1="right_outer_proximal_finger_link" body2="left_outer_proximal_finger_link" />
+    <exclude body1="right_outer_proximal_finger_link" body2="left_finger_cover_arm_link" />
+    <exclude body1="right_outer_proximal_finger_link" body2="left_finger_cover_link" />
+    <exclude body1="right_outer_proximal_finger_link" body2="left_finger_base_link" />
+    <exclude body1="right_outer_proximal_finger_link" body2="left_finger_tip_link" />
+    <exclude body1="right_outer_proximal_finger_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="right_outer_proximal_finger_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="right_finger_base_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="right_finger_tip_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="left_outer_proximal_finger_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="left_finger_cover_arm_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="left_finger_cover_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="left_finger_base_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="left_finger_tip_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="right_finger_cover_arm_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="right_finger_cover_link" body2="right_finger_base_link" />
+    <exclude body1="right_finger_cover_link" body2="right_finger_tip_link" />
+    <exclude body1="right_finger_cover_link" body2="left_outer_proximal_finger_link" />
+    <exclude body1="right_finger_cover_link" body2="left_finger_cover_arm_link" />
+    <exclude body1="right_finger_cover_link" body2="left_finger_cover_link" />
+    <exclude body1="right_finger_cover_link" body2="left_finger_base_link" />
+    <exclude body1="right_finger_cover_link" body2="left_finger_tip_link" />
+    <exclude body1="right_finger_cover_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="right_finger_cover_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="right_finger_base_link" body2="left_outer_proximal_finger_link" />
+    <exclude body1="right_finger_base_link" body2="left_finger_cover_arm_link" />
+    <exclude body1="right_finger_base_link" body2="left_finger_cover_link" />
+    <exclude body1="right_finger_base_link" body2="left_finger_base_link" />
+    <exclude body1="right_finger_base_link" body2="left_finger_tip_link" />
+    <exclude body1="right_finger_base_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="right_finger_base_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="right_finger_tip_link" body2="left_outer_proximal_finger_link" />
+    <exclude body1="right_finger_tip_link" body2="left_finger_cover_arm_link" />
+    <exclude body1="right_finger_tip_link" body2="left_finger_cover_link" />
+    <exclude body1="right_finger_tip_link" body2="left_finger_base_link" />
+    <exclude body1="right_finger_tip_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="right_finger_tip_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="left_outer_proximal_finger_link" body2="left_finger_cover_link" />
+    <exclude body1="left_outer_proximal_finger_link" body2="left_finger_tip_link" />
+    <exclude body1="left_outer_proximal_finger_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="left_outer_proximal_finger_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="left_finger_cover_arm_link" body2="left_finger_base_link" />
+    <exclude body1="left_finger_cover_arm_link" body2="left_finger_tip_link" />
+    <exclude body1="left_finger_cover_arm_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="left_finger_cover_arm_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="left_finger_cover_link" body2="left_finger_base_link" />
+    <exclude body1="left_finger_cover_link" body2="left_finger_tip_link" />
+    <exclude body1="left_finger_cover_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="left_finger_cover_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="left_finger_base_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="left_finger_base_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="left_finger_tip_link" body2="right_inner_proximal_finger_link" />
+    <exclude body1="left_finger_tip_link" body2="left_inner_proximal_finger_link" />
+    <exclude body1="right_inner_proximal_finger_link" body2="left_inner_proximal_finger_link" />
+  </contact>
+  <equality>
+    <joint joint1="right_finger_cover_arm_joint" joint2="finger_joint" polycoef="0 -1 0 0 0" solimp="0.95 0.99 0.001" solref="0.005 1" />
+    <joint joint1="right_finger_cover_joint" joint2="finger_joint" polycoef="0 1 0 0 0" solimp="0.95 0.99 0.001" solref="0.005 1" />
+    <joint joint1="left_outer_proximal_finger_joint" joint2="finger_joint" polycoef="0 1 0 0 0" solimp="0.95 0.99 0.001" solref="0.005 1" />
+    <joint joint1="left_finger_cover_arm_joint" joint2="finger_joint" polycoef="0 -1 0 0 0" solimp="0.95 0.99 0.001" solref="0.005 1" />
+    <joint joint1="left_finger_cover_joint" joint2="finger_joint" polycoef="0 1 0 0 0" solimp="0.95 0.99 0.001" solref="0.005 1" />
+    <connect body1="right_finger_base_link" body2="right_inner_proximal_finger_link" anchor="0.0165 -0.0095 -1.5957e-08" solimp="0.95 0.99 0.001" solref="0.005 1" />
+    <connect body1="left_finger_base_link" body2="left_inner_proximal_finger_link" anchor="0.0165 -0.00949999 0" solimp="0.95 0.99 0.001" solref="0.005 1" />
+  </equality>
+  <tendon>
+    <fixed name="split">
+      <joint joint="finger_joint" coef="0.5" />
+      <joint joint="left_outer_proximal_finger_joint" coef="0.5" />
+    </fixed>
+  </tendon>
+  <actuator>
+    <general class="onrobot_rg2" name="finger_joint" gainprm="100" biasprm="0 -100 -8" tendon="split" ctrlrange="0 1.22278" forcerange="-4.5 4.5" />
+  </actuator>
+</mujoco>

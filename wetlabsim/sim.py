@@ -1484,15 +1484,25 @@ class Mobile(TwoArm):
                  world_cameras: str | None = None):
         super().__init__(sim, robot, prefix, uid, world_cameras)
         pre = prefix
-        self.torso = JointGroup(self, "torso", [pre + j for j in S.RBY1_TORSO],
-                                [pre + f"link{i + 1}_act" for i in range(6)], S.RBY1_TORSO_VMAX, S.RBY1_AMAX,
-                                S.RBY1_TORSO_READY)
-        self.head = JointGroup(self, "head", [pre + j for j in S.RBY1_HEAD],
-                               [pre + f"{j}_act" for j in S.RBY1_HEAD], S.RBY1_HEAD_VMAX, S.RBY1_AMAX,
-                               S.RBY1_HEAD_READY)
+        self.swerve = self.robot == "g2"   # AgiBot's G2: four steered wheels; the RB-Y1: two wheels
+        if self.swerve:
+            self.torso = JointGroup(self, "torso", [pre + j for j in S.G2_TORSO], [pre + j for j in S.G2_TORSO],
+                                    S.G2_TORSO_VMAX, S.G2_AMAX, S.G2_TORSO_READY)
+            self.head = JointGroup(self, "head", [pre + j for j in S.G2_HEAD], [pre + j for j in S.G2_HEAD],
+                                   S.G2_HEAD_VMAX, S.G2_AMAX, S.G2_HEAD_READY)
+            self.wheel_xy = np.array([xy for _, _, xy in S.G2_WHEELS])
+        else:
+            self.torso = JointGroup(self, "torso", [pre + j for j in S.RBY1_TORSO],
+                                    [pre + f"link{i + 1}_act" for i in range(6)], S.RBY1_TORSO_VMAX, S.RBY1_AMAX,
+                                    S.RBY1_TORSO_READY)
+            self.head = JointGroup(self, "head", [pre + j for j in S.RBY1_HEAD],
+                                   [pre + f"{j}_act" for j in S.RBY1_HEAD], S.RBY1_HEAD_VMAX, S.RBY1_AMAX,
+                                   S.RBY1_HEAD_READY)
+        nw = 4 if self.swerve else 2
         self.drive_motion: Motion | None = None
-        self.drive_cmd = np.zeros(2)       # [vx m/s, yaw rate rad/s]
-        self.wheel_cmd = np.zeros(2)       # the wheels' speed commands, ramped (rad/s)
+        self.drive_cmd = np.zeros(3)       # [vx m/s, vy m/s, yaw rate rad/s]
+        self.wheel_cmd = np.zeros(nw)      # the wheels' speed commands, ramped (rad/s)
+        self.steer_cmd = np.zeros(nw)      # the G2's steering angles, ramped (rad)
         self.odom = np.zeros(3)            # x, y, heading from the wheel encoders
 
     @property
@@ -1522,8 +1532,15 @@ class Mobile(TwoArm):
                            if m.jnt_bodyid[j] in self.bodies and j != self.free_jnt]
         self.torso.index(m)
         self.head.index(m)
-        self.wheel_dadr = np.array([m.joint(pre + j).dofadr[0] for j in S.RBY1_WHEELS])
-        self.wheel_act = np.array([m.actuator(pre + f"{j}_act").id for j in S.RBY1_WHEELS])
+        if self.swerve:
+            self.wheel_dadr = np.array([m.joint(pre + w).dofadr[0] for _, w, _ in S.G2_WHEELS])
+            self.wheel_act = np.array([m.actuator(pre + w).id for _, w, _ in S.G2_WHEELS])
+            self.steer_qadr = np.array([m.joint(pre + st).qposadr[0] for st, _, _ in S.G2_WHEELS])
+            self.steer_act = np.array([m.actuator(pre + st).id for st, _, _ in S.G2_WHEELS])
+            self.steer_lim = float(m.jnt_range[m.joint(pre + S.G2_WHEELS[0][0]).id, 1])
+        else:
+            self.wheel_dadr = np.array([m.joint(pre + j).dofadr[0] for j in S.RBY1_WHEELS])
+            self.wheel_act = np.array([m.actuator(pre + f"{j}_act").id for j in S.RBY1_WHEELS])
 
     def reset_pose(self):
         d, m = self.sim.d, self.sim.m
@@ -1534,6 +1551,9 @@ class Mobile(TwoArm):
             d.qpos[g.qadr] = g.ready
             d.ctrl[g.act] = g.ready
         d.ctrl[self.wheel_act] = 0
+        if self.swerve:
+            d.qpos[self.steer_qadr] = 0
+            d.ctrl[self.steer_act] = 0
         for s in self.sides.values():
             s.reset_pose()
 
@@ -1543,6 +1563,7 @@ class Mobile(TwoArm):
         self.drive_motion = None
         self.drive_cmd[:] = 0
         self.wheel_cmd[:] = 0
+        self.steer_cmd[:] = 0
         self.odom[:] = 0
 
     _start_frame = Humanoid._start_frame
@@ -1583,10 +1604,28 @@ class Mobile(TwoArm):
 
     # ------------------------------------------------------------- control
     def _wheel_targets(self):
-        """The wheel speeds (rad/s) for the base's velocity command: a differential drive."""
-        vx, wz = self.drive_cmd
-        half = S.RBY1_WHEEL_TRACK / 2
-        return np.array([vx - wz * half, vx + wz * half]) / S.RBY1_WHEEL_RADIUS   # left, right
+        """The wheel speeds (rad/s) for the base's velocity command. The RB-Y1: a differential
+        drive (left, right). The G2: each steered wheel's angle and speed for the base's motion
+        (swerve drive), the angle kept within the steering's range and nearest where the wheel
+        points now (a wheel turned half round runs backwards)."""
+        vx, vy, wz = self.drive_cmd
+        if not self.swerve:
+            half = S.RBY1_WHEEL_TRACK / 2
+            return np.array([vx - wz * half, vx + wz * half]) / S.RBY1_WHEEL_RADIUS   # left, right
+        x, y = self.wheel_xy[:, 0], self.wheel_xy[:, 1]
+        vxs, vys = vx - wz * y, vy + wz * x
+        speed = np.hypot(vxs, vys) / S.G2_WHEEL_RADIUS
+        angle = np.where(speed > 1e-6, np.arctan2(vys, vxs), self.steer_cmd)
+        for k in range(len(angle)):
+            best = None
+            for flip in (0.0, np.pi, -np.pi):
+                a = angle[k] + flip
+                if abs(a) <= self.steer_lim and (best is None or abs(a - self.steer_cmd[k]) < abs(best[0] - self.steer_cmd[k])):
+                    best = (a, -1.0 if flip else 1.0)
+            angle[k], sgn = best
+            speed[k] *= sgn
+        self._steer_target = angle
+        return speed
 
     def _control(self):
         for a in self.sides.values():
@@ -1601,27 +1640,63 @@ class Mobile(TwoArm):
                 dm.result = "done"
                 dm.done.set()
                 self.drive_motion = None
-        # The wheels' speeds ramp to their targets at the wheel joints' acceleration limit.
-        step = S.RBY1_WHEEL_AMAX * dt
-        self.wheel_cmd += np.clip(self._wheel_targets() - self.wheel_cmd, -step, step)
+        target = self._wheel_targets()
+        if self.swerve:
+            # Each wheel turns to its angle at the steering joints' speed limit, and runs at its
+            # speed only as far as it points the right way (cos of the angle still to turn).
+            step = S.G2_STEER_VMAX * dt
+            err = self._steer_target - self.steer_cmd
+            self.steer_cmd += np.clip(err, -step, step)
+            d.ctrl[self.steer_act] = self.steer_cmd
+            off = self._steer_target - d.qpos[self.steer_qadr]
+            target = target * np.clip(np.cos(off), 0.0, 1.0)
+            amax, r = S.G2_WHEEL_AMAX, S.G2_WHEEL_RADIUS
+        else:
+            amax, r = S.RBY1_WHEEL_AMAX, S.RBY1_WHEEL_RADIUS
+        # The wheels' speeds ramp to their targets at the wheels' acceleration limit.
+        step = amax * dt
+        self.wheel_cmd += np.clip(target - self.wheel_cmd, -step, step)
         d.ctrl[self.wheel_act] = self.wheel_cmd
         # Wheel odometry: the base's travel as its encoders measure it.
-        wl, wr = d.qvel[self.wheel_dadr] * S.RBY1_WHEEL_RADIUS
-        v, w = (wl + wr) / 2, (wr - wl) / S.RBY1_WHEEL_TRACK
+        w = d.qvel[self.wheel_dadr] * r
+        if self.swerve:
+            th_w = d.qpos[self.steer_qadr]
+            x, y = self.wheel_xy[:, 0], self.wheel_xy[:, 1]
+            # each wheel's velocity [vx - wz y, vy + wz x]: least squares for (vx, vy, wz)
+            A = np.zeros((8, 3))
+            A[0::2, 0], A[0::2, 2] = 1.0, -y
+            A[1::2, 1], A[1::2, 2] = 1.0, x
+            b = np.empty(8)
+            b[0::2], b[1::2] = w * np.cos(th_w), w * np.sin(th_w)
+            vx, vy, wz = np.linalg.lstsq(A, b, rcond=None)[0]
+        else:
+            vx, vy, wz = (w[0] + w[1]) / 2, 0.0, (w[1] - w[0]) / S.RBY1_WHEEL_TRACK
         th = self.odom[2]
-        self.odom += np.array([v * np.cos(th), v * np.sin(th), w]) * dt
+        c, s_ = np.cos(th), np.sin(th)
+        self.odom += np.array([vx * c - vy * s_, vx * s_ + vy * c, wz]) * dt
 
     # ------------------------------------------------------------ commands
-    def drive(self, vx=0.0, yaw_rate=0.0, seconds=1.0) -> Motion:
+    def drive(self, vx=0.0, yaw_rate=0.0, seconds=1.0, vy=0.0) -> Motion:
         """Drive the base at vx forward (m/s) turning at yaw_rate (rad/s, counter-clockwise) for
-        some seconds, then stop: Rainbow's SE(2) velocity command for the two-wheeled base."""
-        vmax = S.RBY1_WHEEL_VMAX * S.RBY1_WHEEL_RADIUS
-        cmd = np.array([vx, yaw_rate], float)
-        wheels = (np.array([cmd[0] - cmd[1] * S.RBY1_WHEEL_TRACK / 2, cmd[0] + cmd[1] * S.RBY1_WHEEL_TRACK / 2])
-                  / S.RBY1_WHEEL_RADIUS)
-        if np.max(np.abs(wheels)) > S.RBY1_WHEEL_VMAX + 1e-6:
-            raise RobotError(f"too fast for the wheels: forward speed plus turning needs at most "
-                             f"{vmax:.2f} m/s on each wheel (vx ± yaw_rate × {S.RBY1_WHEEL_TRACK / 2:.3f})")
+        some seconds, then stop: the RB-Y1's SE(2) velocity command for its two-wheeled base.
+        The G2's four steered wheels also move it sideways: vy (m/s, to its left)."""
+        cmd = np.array([vx, vy, yaw_rate], float)
+        if self.swerve:
+            x, y = self.wheel_xy[:, 0], self.wheel_xy[:, 1]
+            sp = np.hypot(cmd[0] - cmd[2] * y, cmd[1] + cmd[2] * x)
+            vmax = S.G2_WHEEL_VMAX * S.G2_WHEEL_RADIUS
+            if np.max(sp) > vmax + 1e-6:
+                raise RobotError(f"too fast for the wheels: the base's speed plus turning needs at most "
+                                 f"{vmax:.2f} m/s at each wheel")
+        else:
+            if abs(cmd[1]) > 1e-9:
+                raise RobotError("the RB-Y1's two-wheeled base can't move sideways (vy must be 0)")
+            vmax = S.RBY1_WHEEL_VMAX * S.RBY1_WHEEL_RADIUS
+            wheels = (np.array([cmd[0] - cmd[2] * S.RBY1_WHEEL_TRACK / 2, cmd[0] + cmd[2] * S.RBY1_WHEEL_TRACK / 2])
+                      / S.RBY1_WHEEL_RADIUS)
+            if np.max(np.abs(wheels)) > S.RBY1_WHEEL_VMAX + 1e-6:
+                raise RobotError(f"too fast for the wheels: forward speed plus turning needs at most "
+                                 f"{vmax:.2f} m/s on each wheel (vx ± yaw_rate × {S.RBY1_WHEEL_TRACK / 2:.3f})")
         seconds = float(seconds)
         if not 0 < seconds <= 60:
             raise RobotError("seconds must be between 0 and 60")
@@ -1633,7 +1708,8 @@ class Mobile(TwoArm):
             self.drive_cmd[:] = cmd
             mo = Motion(self.sim.d.time, np.array([0.0, seconds]), np.zeros((2, 0)))
             self.drive_motion = mo
-            self.log_event("command", kind="drive", seconds=round(seconds, 3), target=cmd.round(3).tolist())
+            self.log_event("command", kind="drive", seconds=round(seconds, 3),
+                           target=(cmd if self.swerve else cmd[[0, 2]]).round(3).tolist())
             return mo
 
     def stop_base(self):
@@ -1662,8 +1738,9 @@ class Mobile(TwoArm):
         d = self.sim.d
         return {"torso": self.torso.state(d), "head": self.head.state(d),
                 "wheels": {"joint_velocities": d.qvel[self.wheel_dadr].round(4).tolist(),
-                           "joint_torques": d.actuator_force[self.wheel_act].round(3).tolist()},
-                "drive_command": self.drive_cmd.round(3).tolist(),
+                           "joint_torques": d.actuator_force[self.wheel_act].round(3).tolist(),
+                           **({"steering_angles": d.qpos[self.steer_qadr].round(4).tolist()} if self.swerve else {})},
+                "drive_command": (self.drive_cmd if self.swerve else self.drive_cmd[[0, 2]]).round(3).tolist(),
                 "driving": self.drive_motion is not None,
                 "odometry": self.odom.round(4).tolist()}
 

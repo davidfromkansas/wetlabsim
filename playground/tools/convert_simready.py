@@ -342,7 +342,8 @@ def read(stage, by_body: bool = False, split_surfaces: bool = False):
             # a primitive collider (ForgeCAD's boxes, cylinders, capsules): MuJoCo's own shape
             M = np.array(xc.GetLocalToWorldTransform(prim)).T
             shape = primitive(prim, M, mpu)
-            colliders.append({"body": _owner(prim), "mesh": shape.pop("mesh"), "mass": None, "approx": "primitive",
+            colliders.append({"body": _owner(prim), "path": str(prim.GetPath()), "mesh": shape.pop("mesh"),
+                              "mass": None, "approx": "primitive",
                               "material": phys_material(prim), "props": None, "solref": None, "prim": shape})
             continue
         if not prim.IsA(UsdGeom.Mesh):
@@ -375,7 +376,8 @@ def read(stage, by_body: bool = False, split_surfaces: bool = False):
                 hull = tm.convex_hull
                 if not hull.is_watertight or hull.nearest.signed_distance([props[1]])[0] < 0.02 * float(np.min(hull.extents)):
                     props = None
-            col = {"body": _owner(prim), "mesh": tm, "mass": float(a.Get()) if a and a.Get() else None,
+            col = {"body": _owner(prim), "path": str(prim.GetPath()), "mesh": tm,
+                   "mass": float(a.Get()) if a and a.Get() else None,
                    "approx": str(approx.Get()) if approx and approx.Get() else "convexHull",
                    "material": phys_material(prim), "props": props,
                    "solref": [float(v) for v in sr.Get()] if sr and sr.Get() is not None else None,
