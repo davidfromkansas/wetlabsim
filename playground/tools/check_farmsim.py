@@ -30,7 +30,9 @@ NOT_CONTAINER = re.compile(r"sign|board|kiosk|terminal|panel|monitor|charger|sca
 
 # Parts whose own asset makes them (nearly) not move, kept as their maker states: id -> (part, why)
 AS_STATED = {"nv_table_deluxe_packing_a01": ("cuttingwheel", "NVIDIA's own drive damps the paper cutter's wheel "
-                                             "hard (5 N m s per degree), so it barely turns, as the asset states")}
+                                             "hard (5 N m s per degree), so it barely turns, as the asset states"),
+             "nv_vehicle_forklift_blue_a01": (("sm_wheel1_", "sm_wheel2_"), "NVIDIA's own drive holds the forklift's "
+                                              "two drive wheels (its motor at zero speed, 20 N m s per degree), as the asset states")}
 
 
 def _drive(m, d, j, target, sec=5.0):
@@ -199,7 +201,9 @@ def check(item: str) -> dict:
     except Exception as e:  # noqa: BLE001
         js = {"error": {"ok": False, "why": str(e)[:200]}}
     out["joints"] = js
-    bad = [k for k, v in js.items() if not v["ok"] and not (item in AS_STATED and AS_STATED[item][0] in k)]
+    held = AS_STATED.get(item, ((),))[0]
+    held = (held,) if isinstance(held, str) else held
+    bad = [k for k, v in js.items() if not v["ok"] and not any(h in k for h in held)]
     if item in AS_STATED:
         out["note"] = AS_STATED[item][1]
     if bad:
