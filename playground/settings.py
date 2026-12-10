@@ -192,6 +192,18 @@ def clean(raw: dict | None) -> dict:
     return out
 
 
+# Space mode (the panel's Space switch): MuJoCo's own world options as they are in orbit. No
+# gravity pulls anything down and there is no air to slow it (no wind, density, viscosity).
+SPACE = {"gravity": [0.0, 0.0, 0.0], "wind": [0.0, 0.0, 0.0], "density": 0.0, "viscosity": 0.0}
+
+
+def is_space(settings: dict | None) -> bool:
+    """Whether a session's settings put it in space: gravity turned to zero (the Space switch
+    sets this, with no air). The world then gets the orbit sky and deck (world.py)."""
+    g = ((settings or {}).get("option") or {}).get("gravity")
+    return g is not None and all(abs(float(x)) < 1e-12 for x in g)
+
+
 def jsonable(settings: dict) -> dict:
     """Settings as JSON (tuples to lists)."""
     out = dict(settings)

@@ -385,6 +385,7 @@ TABLES = {"table": "a heavy-duty packing table", "wetlab": "a stainless steel la
           "conveyor": "a roller conveyor section", "workbench": "a steel workbench",
           "island": "a kitchen island's worktop",
           "counter": "a kitchen counter's worktop",
+          "orbital": "a stainless steel work bench bolted to an orbital platform's deck",
           "wetrobo_x": "a stainless steel lab bench", "wetrobo_y": "a heavy-duty packing table"}
 
 
@@ -425,8 +426,18 @@ def _mount_words(station: W.Station, table_txt: str, plural: bool = False) -> st
     return f"on {table_txt}."
 
 
+SPACE_NOTE = """
+## Environment: in orbit
+
+This site is in low Earth orbit (Space mode). There is no gravity and no air. Nothing rests on
+a surface by its own weight: an object you let go of keeps the speed and spin it had, and a
+bump sends it drifting away until it hits something. The robot's base is bolted down. Move
+slowly near loose objects, and hold what you carry until it is where you want it.
+"""
+
+
 def site_sheet(placed: list[W.Placed], station: W.Station | None = None,
-               stations: list[W.Station] | None = None) -> str:
+               stations: list[W.Station] | None = None, space: bool = False) -> str:
     """The sheet for one station's robot. Nothing about the objects or the rest of the lab:
     the agent sees those with its cameras. `placed` and `stations` are kept for callers.
     A robot the user has moved, turned or raised apart from its table (Station.moved) gets
@@ -435,6 +446,8 @@ def site_sheet(placed: list[W.Placed], station: W.Station | None = None,
     text = _site_sheet(station)
     if station.robot in W.TWO_SIDE_CAMS and not station.libero:
         text = _with_right_camera(text)
+    if space:          # Space mode (settings.is_space): what any owner of a robot in orbit knows
+        text = text.rstrip("\n") + "\n" + SPACE_NOTE
     return text
 
 

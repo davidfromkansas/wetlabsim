@@ -20,7 +20,7 @@ import pathlib
 # The converted objects. On Modal they come from the "wetlab-library" Volume at /library (hosting/app.py).
 ASSETS = pathlib.Path(os.environ.get("WETLAB_ASSETS_DIR") or pathlib.Path(__file__).parent / "assets")
 
-TABS = ["Furniture", "Lab equipment", "Lab & Medical", "Glassware", "Instruments", "PPE", "Tools", "Kitchen", "Bins & Trays", "Cleaning", "Electronics", "Toys & Basics", "Factory", "Car parts", "Garage", "Home", "Office", "Shops & Hotels", "Sports & Leisure", "Outdoor", "Soft", "LIBERO", "RoboCasa", "Scanned Objects"]
+TABS = ["Furniture", "Lab equipment", "Lab & Medical", "Glassware", "Instruments", "PPE", "Tools", "Kitchen", "Bins & Trays", "Cleaning", "Electronics", "Toys & Basics", "Factory", "Car parts", "Garage", "Home", "Office", "Shops & Hotels", "Sports & Leisure", "Outdoor", "Space", "Soft", "LIBERO", "RoboCasa", "Scanned Objects"]
 
 # id, tab, label, Hugging Face folder, hollow, fixed
 ITEMS = [
@@ -496,6 +496,12 @@ MJCF_SETS = json.loads((pathlib.Path(__file__).parent / "mjcf_library.json").rea
 ITEMS += [(u["id"], u["tab"], u["label"], u["source"] + ":" + u["folder"], False, u["fixed"])
           for u in MJCF_SETS if not u.get("skip")]
 
+# Space objects (Space mode): NASA's own 3D models (NASA 3D Resources, free and without copyright),
+# each at its real size and with its real mass, listed in space_library.json (tools/build_space.py).
+SPACE = json.loads((pathlib.Path(__file__).parent / "space_library.json").read_text())
+ITEMS += [(u["id"], "Space", u["label"], "nasa3d:" + u["folder"], False, u["fixed"]) for u in SPACE]
+SPACE_CATS = {u["id"]: ["Space", u["cat"]] for u in SPACE}
+
 # Tubes with screw caps in five more cap colours, as labs colour-code their tubes by cap. Each is a
 # copy of its tube with only the cap's colour changed (tools/build_cap_colors.py): the shape,
 # physics and weight are the tube's own.
@@ -647,7 +653,7 @@ SOURCE_NAMES = {"": "NVIDIA", "tripo": "Tripo", "quiktech": "QUIKTECH", "usdcraf
                 "forgecad": "ForgeCAD", "palatial": "Palatial", "libero": "LIBERO",
                 "projectsim": "projectsim", "allsides": "Allsides", "ndotlight": "NdotLight", "mxr": "Marso",
                 "yamato": "Yamato Protec", "atech": "atech",
-                "gso": "Scanned Objects", "robocasa": "RoboCasa"}
+                "gso": "Scanned Objects", "robocasa": "RoboCasa", "nasa3d": "NASA"}
 
 
 def source(hf: str) -> str:
@@ -696,10 +702,11 @@ def meta(id_: str) -> dict:
 _HERE = pathlib.Path(__file__).parent
 CATEGORY_TREE = json.loads((_HERE / "category_tree.json").read_text())
 CATEGORIES = json.loads((_HERE / "categories.json").read_text()) if (_HERE / "categories.json").exists() else {}
+CATEGORY_TREE.setdefault("Space", {c: [] for c in dict.fromkeys(u["cat"] for u in SPACE)})
 
 
 def category(id_: str, tab: str) -> list[str]:
-    return CATEGORIES.get(id_) or [tab]
+    return CATEGORIES.get(id_) or SPACE_CATS.get(id_) or [tab]
 
 
 _AVAILABLE: list[dict] | None = None

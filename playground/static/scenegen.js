@@ -204,13 +204,14 @@ const item = (id) => itemsCat().find(x => x.id === id) || {id, label: id, thumb:
 const modelInfo = (id) => G.models.find(m => m.id === id) || null;
 
 // ------------------------------------------------ ready-made scenes the box offers
-// The four one-click scenes (scenegen.PRESETS), and while you type also the free starter rooms
+// The one-click scenes (scenegen.PRESETS), and while you type also the free starter rooms
 // (WetRobo's two labs, LIBERO's 12 rooms) that match your words. Tab or a click puts one down as it is.
 const PRESETS = [
   {k: 'kitchen', name: 'Kitchen', sub: 'Make breakfast', img: '/pg/static/scene_kitchen.jpg', words: 'kitchen breakfast cook cooking coffee espresso toast microwave fridge fruit home food meal'},
   {k: 'wetlab', name: 'Wet lab', sub: 'Load a centrifuge', img: '/pg/static/scene_wetlab.jpg', words: 'wet lab laboratory bench centrifuge pipette tube tubes biology bio sample plate reader fume hood incubator'},
   {k: 'factory', name: 'Factory', sub: 'Sort parts', img: '/pg/static/scene_factory.jpg', words: 'factory assembly line conveyor parts sort sorting warehouse boxes totes pallet forklift gearbox'},
   {k: 'car', name: 'Car assembly', sub: 'Fit a wheel', img: '/pg/static/scene_car.jpg', words: 'car assembly automotive wheel hood vehicle auto engine brake garage'},
+  {k: 'space', name: 'Space', sub: 'Launch a CubeSat', img: '/pg/static/scene_space.jpg', words: 'space orbit orbital outer zero gravity weightless satellite cubesat astronaut nasa hubble station iss rocket'},
 ];
 const LABS = [
   {k: 'wetrobo_x', name: 'Incubator lab X', sub: 'WetRobo', img: '/pg/static/wetrobo/lab_x.jpg', words: 'lab laboratory incubator petri dish bottle biology wetrobo cell culture'},

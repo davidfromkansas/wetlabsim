@@ -28,6 +28,7 @@ import time
 from . import accounts as ACCT
 from . import aimade as AI
 from . import catalog
+from . import settings as ST
 from . import world as W
 from wetlabsim import scene as WS
 
@@ -838,6 +839,33 @@ PRESETS["car"] = {
         {"item": "steering_wheel", "on": "station", "station": 6, "x": 0.6, "y": 0.2, "yaw": 0},
         {"item": "engine_oil", "on": "station", "station": 7, "x": -0.6, "y": 0.0, "yaw": 0},
         {"item": "air_ratchet", "on": "station", "station": 7, "x": -0.55, "y": 0.35, "yaw": 0},
+    ],
+}
+
+# Space: an orbital platform, Space mode switched on (settings.SPACE: no gravity, no air). Three
+# arms on work benches bolted to the deck, each with a task that only works this way in orbit,
+# and NASA's Hubble Space Telescope drifting past (its real 11,110 kg: a nudge barely moves it).
+PRESETS["space"] = {
+    "title": "Orbital platform", "label": "Space",
+    "plan": "An orbital platform in low Earth orbit: three arms on work benches bolted to the deck, "
+            "CubeSats and an EVA power tool on the benches, an astronaut nearby, and the Hubble Space "
+            "Telescope drifting past. No gravity and no air: whatever is let go keeps floating.",
+    "settings": {"option": dict(ST.SPACE)},
+    "stations": [
+        {"robot": "franka", "kind": "orbital", "x": 0.0, "y": 0.0, "yaw": 90,
+         "task": "Pick up the CubeSat and launch it gently out into space, away from the platform."},
+        {"robot": "fr3_duo", "kind": "orbital", "x": 2.4, "y": 0.0, "yaw": 90,
+         "task": "Pick up the pistol grip tool with one arm and hand it over to your other arm."},
+        {"robot": "ur5e", "kind": "orbital", "x": -2.4, "y": 0.0, "yaw": 90,
+         "task": "Pick up the 2U CubeSat, lift it 20 cm above the bench and let go, so it floats there."},
+    ],
+    "furniture": [],
+    "objects": [
+        {"item": "space_cubesat_1u", "on": "station", "station": 0, "x": 0.15, "y": 0.0, "yaw": 0},
+        {"item": "space_pistol_grip_tool", "on": "station", "station": 1, "x": 0.15, "y": 0.0, "yaw": 90},
+        {"item": "space_cubesat_2u", "on": "station", "station": 2, "x": 0.15, "y": 0.0, "yaw": 0},
+        {"item": "space_astronaut", "on": "floor", "x": 1.2, "y": -2.0, "yaw": 160},
+        {"item": "space_hubble", "on": "floor", "x": 0.0, "y": 9.0, "yaw": 30},
     ],
 }
 
