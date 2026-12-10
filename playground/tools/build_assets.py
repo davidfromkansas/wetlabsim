@@ -29,6 +29,8 @@ SOURCES = {
     "mxr": ("Marso by M-XR SimReady assets", "https://huggingface.co/datasets/M-XR/marso-simready"),
     "yamato": ("Yamato Protec SimReady fire protection", "https://huggingface.co/datasets/YAMATOPROTEC/simready-fire-protection"),
     "atech": ("atech SimReady assets", "https://huggingface.co/datasets/atechdev/simready-assets"),
+    "isaac": ("NVIDIA SimReady (Isaac Sim 6.0 content)",
+              "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/SimReady"),
 }
 BIBTEX = """@misc{downs2022scannedobjects,
   title = {Google Scanned Objects: A High-Quality Dataset of 3D Scanned Household Items},
@@ -92,6 +94,15 @@ def write_credits():
             lines.append(f"| {label} | {tab} | Google Scanned Objects (CC BY 4.0), MuJoCo model by Kevin Zakka (MIT) | "
                          f"[`{folder}`](https://github.com/kevinzakka/mujoco_scanned_objects/tree/main/models/{folder}) |")
             continue
+        if repo == "farmsim":             # David's RoboFarmSim models (tools/build_farmsim.py)
+            by = ("Avocado by Microsoft, glTF Sample Assets (CC0), via RoboFarmSim" if folder == "scan_avocado"
+                  else "RoboFarmSim (David Lietjauw), built in-house")
+            lines.append(f"| {label} | {tab} | {by} | [`{folder}`](https://github.com/davidfromkansas/robofarmsim) |")
+            continue
+        if repo == "isaac":
+            name, url = SOURCES[repo]
+            lines.append(f"| {label} | {tab} | {name} | [`{folder}`]({url}/{folder}/) |")
+            continue
         if repo == "robocasa":
             by = "RoboCasa (CC BY 4.0)" + (", model from NVIDIA PhysicalAI Kitchen MJCF (Lightwheel)"
                                            if folder.startswith(("lightwheel/", "fixtures/")) else "")
@@ -110,7 +121,7 @@ def main(argv=None):
     ap.add_argument("--by-repo", action="store_true", help="cache each source in its own folder")
     ap.add_argument("--no-credits", action="store_true", help="don't rewrite CREDITS.md (tools/build_extra runs many at once)")
     a = ap.parse_args(argv)
-    ids = a.ids or [i[0] for i in catalog.ITEMS if not i[3].startswith(("autobio:", "mujoco:", "inhouse:", "libero:", "gso:", "robocasa:"))]
+    ids = a.ids or [i[0] for i in catalog.ITEMS if not i[3].startswith(("autobio:", "mujoco:", "inhouse:", "libero:", "gso:", "robocasa:", "farmsim:"))]
     for id_ in ids:
         it = catalog.item(id_)
         try:
