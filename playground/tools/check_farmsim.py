@@ -71,8 +71,15 @@ def check_joints(item: str) -> dict:
     import mujoco
     import numpy as np
 
-    from playground import world as W
-    m = W.build([W.Placed("a", item, (0, 0, 0.0))], [])
+    from playground import catalog, world as W
+    # held 30 cm off the floor (as a hand holds a cart up to spin its wheel): the floor and the
+    # item's own weight don't stop a part, only the part's own joint does
+    real = catalog.item
+    catalog.item = lambda i: {**real(i), "fixed": True} if i == item else real(i)
+    try:
+        m = W.build([W.Placed("a", item, (0, 0, 0.3))], [])
+    finally:
+        catalog.item = real
     d0 = mujoco.MjData(m)
     mujoco.mj_step(m, d0, int(0.5 / m.opt.timestep))
     res = {}
@@ -94,16 +101,18 @@ def check_joints(item: str) -> dict:
             res[name] = {"ok": bool(ok), "range": [round(float(lo), 4), round(float(hi), 4)],
                          "reached": [round(down, 4), round(up, 4)], "start": round(q0, 4)}
             _drive(m, d, j, q0, 1.0)
-        else:                       # spins freely: a push turns it
+        else:                       # spins freely (a wheel, a fan, a valve handle): a twist turns it
             q0 = float(d.qpos[a])
+            # a firm hand twist: 3 N m, or less for a light small part (spun hard, not flung)
             M = max(m.body_subtreemass[m.jnt_bodyid[j]], 0.01)
-            for _ in range(int(0.5 / m.opt.timestep)):
+            tq = min(3.0, 20.0 * M * 0.1) + 1.5 * m.dof_frictionloss[v]
+            for _ in range(int(1.0 / m.opt.timestep)):
                 d.qfrc_applied[:] = 0
-                d.qfrc_applied[v] = 2.0 * M * 0.05 + d.qfrc_bias[v] + 1.5 * m.dof_frictionloss[v]
+                d.qfrc_applied[v] = tq + d.qfrc_bias[v]
                 mujoco.mj_step(m, d)
             d.qfrc_applied[:] = 0
             turned = abs(float(d.qpos[a]) - q0)
-            res[name] = {"ok": bool(turned > 0.05 and np.isfinite(d.qpos).all()), "free": True, "moved": round(turned, 3)}
+            res[name] = {"ok": bool(turned > 0.2 and np.isfinite(d.qpos).all()), "free": True, "moved": round(turned, 3)}
     return res
 
 
