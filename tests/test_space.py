@@ -75,3 +75,12 @@ def test_space_preset():
         catalog.item(o["item"])
     assert W.KINDS["orbital"]["table"] == "lab_bench"
     assert "orbital" in site.TABLES
+
+
+def test_space_preset_fits_beside_a_new_labs_robot():
+    """A new lab starts with one robot in the middle: the Space scene must still find room."""
+    from playground import sim as PS
+    s = PS.PlaygroundSim()
+    b = scenegen.Build(s, None, "", scenegen.preset_pick("space"), "", False, preset="space")
+    st, fu, ob = b._clean_layout(scenegen.PRESETS["space"])
+    assert b._free_spot(st, fu, ob) is not None

@@ -865,7 +865,7 @@ PRESETS["space"] = {
         {"item": "space_pistol_grip_tool", "on": "station", "station": 1, "x": 0.15, "y": 0.0, "yaw": 90},
         {"item": "space_cubesat_2u", "on": "station", "station": 2, "x": 0.15, "y": 0.0, "yaw": 0},
         {"item": "space_astronaut", "on": "floor", "x": 1.2, "y": -2.0, "yaw": 160},
-        {"item": "space_hubble", "on": "floor", "x": 0.0, "y": 9.0, "yaw": 30},
+        {"item": "space_hubble", "on": "floor", "x": 0.0, "y": 9.0, "yaw": 0},
     ],
 }
 
