@@ -647,7 +647,9 @@ RECOLOR = {"rack_compact_blue": [0.16, 0.45, 0.85, 1], "rack_compact_pink": [0.9
            "rack_compact_green": [0.3, 0.75, 0.4, 1]}
 
 # Racks: their holes need finer convex pieces to stay open (tools/convert_simready.FINE)
-FINE_PIECES = {"rack_two_tier", "rack_compact", "rack_wire", *RECOLOR}
+FINE_PIECES = {"rack_two_tier", "rack_compact", "rack_wire", *RECOLOR,
+               # RoboFarmSim items whose moving parts the coarse pieces jammed (farmsim_library.json "fine")
+               *(u["id"] for u in FARMSIM if u.get("fine"))}
 # Loose parts that sit fitted inside another part of their item, and don't collide with it (nor
 # do the parts on their joints): item -> {part: the part it sits in}. The kitchenette's mini
 # fridge stands in its housing's recess; our convex pieces of the housing are coarser than its

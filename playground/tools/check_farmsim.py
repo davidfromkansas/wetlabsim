@@ -56,6 +56,25 @@ def _drive(m, d, j, target, sec=2.0):
     return float(best)
 
 
+def _blockers(m, d, b) -> list:
+    """What the part on body b (and the parts it carries) is touching now: 'its piece | other piece'."""
+    sub = {k for k in range(m.nbody) if k == b or any(p == b for p in _chain(m, k))}
+    out = set()
+    for c in d.contact[:d.ncon]:
+        b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+        if (b1 in sub) != (b2 in sub):
+            g_in, g_out = (c.geom1, c.geom2) if b1 in sub else (c.geom2, c.geom1)
+            out.add(f"{m.geom(g_in).name or m.body(m.geom_bodyid[g_in]).name} | "
+                    f"{m.geom(g_out).name or m.body(m.geom_bodyid[g_out]).name}")
+    return sorted(out)[:6]
+
+
+def _chain(m, k):
+    while k:
+        k = m.body_parentid[k]
+        yield k
+
+
 def _joints(m, uid="a"):
     import mujoco
     pre = f"obj_{uid}__"
@@ -95,11 +114,16 @@ def check_joints(item: str) -> dict:
             if span < 1e-4:
                 continue
             q0 = float(d.qpos[a])
+            b = m.jnt_bodyid[j]
             up = _drive(m, d, j, hi)
+            at_hi = _blockers(m, d, b)
             down = _drive(m, d, j, lo)
+            at_lo = _blockers(m, d, b)
             ok = up >= hi - 0.15 * span and down <= lo + 0.15 * span and np.isfinite(d.qpos).all()
             res[name] = {"ok": bool(ok), "range": [round(float(lo), 4), round(float(hi), 4)],
                          "reached": [round(down, 4), round(up, 4)], "start": round(q0, 4)}
+            if not ok:
+                res[name]["touching"] = {"low": at_lo, "high": at_hi}
             _drive(m, d, j, q0, 1.0)
         else:                       # spins freely (a wheel, a fan, a valve handle): a twist turns it
             q0 = float(d.qpos[a])
@@ -113,6 +137,8 @@ def check_joints(item: str) -> dict:
             d.qfrc_applied[:] = 0
             turned = abs(float(d.qpos[a]) - q0)
             res[name] = {"ok": bool(turned > 0.2 and np.isfinite(d.qpos).all()), "free": True, "moved": round(turned, 3)}
+            if not res[name]["ok"]:
+                res[name]["touching"] = _blockers(m, d, m.jnt_bodyid[j])
     return res
 
 
