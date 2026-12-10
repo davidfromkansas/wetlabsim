@@ -139,8 +139,8 @@ KINDS = {
     # deck, a CubeSat, a 2U CubeSat and an EVA power tool laid on it (they stay put until touched:
     # there is no gravity to hold them, and none to make them fall).
     "orbital": {"label": "Orbital work bench", "table": "lab_bench", "turn": math.pi / 2, "robot_xy": (-0.2, 0.0),
-                "layout": [("space_cubesat_1u", 0.15, -0.3, 0.0),
-                           ("space_cubesat_2u", 0.12, 0.1, 0.0),
+                "layout": [("space_wrench", 0.15, -0.3, 0.0),
+                           ("space_ratchet", 0.12, 0.1, 0.0),
                            ("space_pistol_grip_tool", 0.12, 0.5, math.pi / 2)]},
     # A robot on its own, with no table: dropped straight onto the floor, a table or a piece of
     # furniture. The station's place is the robot's base; Station.ground is the height of what it
