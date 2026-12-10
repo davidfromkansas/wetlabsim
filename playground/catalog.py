@@ -493,7 +493,8 @@ ITEMS += [(u["id"], u["tab"], u["label"], (u["source"] + ":" if u["source"] != "
 # NVIDIA's own packages, so they keep NVIDIA's joints, weights and friction; "isaac" ones come from
 # NVIDIA's Isaac Sim content on S3), plus RoboFarmSim's own models ("farmsim", tools/build_farmsim.py).
 # Items that failed to build or a test (tools/check_farmsim.py) are left out there.
-FARMSIM = json.loads((pathlib.Path(__file__).parent / "farmsim_library.json").read_text())
+FARMSIM_FILE = pathlib.Path(__file__).parent / "farmsim_library.json"
+FARMSIM = json.loads(FARMSIM_FILE.read_text())
 ITEMS += [(u["id"], u["tab"], u["label"], (u["source"] + ":" if u["source"] != "nvidia" else "") + u["folder"],
            u.get("hollow", True), u["fixed"]) for u in FARMSIM if not u.get("skip")]
 

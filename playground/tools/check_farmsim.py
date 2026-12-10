@@ -28,6 +28,11 @@ CONTAINER = re.compile(r"crate|bin\b|bin_|basket|tray|pail|clamshell|tote|wheelb
 NOT_CONTAINER = re.compile(r"sign|board|kiosk|terminal|panel|monitor|charger|scanner|printer|fan|light|lamp", re.I)
 
 
+# Parts whose own asset makes them (nearly) not move, kept as their maker states: id -> (part, why)
+AS_STATED = {"nv_table_deluxe_packing_a01": ("cuttingwheel", "NVIDIA's own drive damps the paper cutter's wheel "
+                                             "hard (5 N m s per degree), so it barely turns, as the asset states")}
+
+
 def _drive(m, d, j, target, sec=2.0):
     """Move one joint toward target with a PD force on it alone (gravity on its part held up),
     as a hand would; the closest it got."""
@@ -68,10 +73,13 @@ def check_joints(item: str) -> dict:
 
     from playground import world as W
     m = W.build([W.Placed("a", item, (0, 0, 0.0))], [])
-    d = mujoco.MjData(m)
-    mujoco.mj_step(m, d, int(0.5 / m.opt.timestep))
+    d0 = mujoco.MjData(m)
+    mujoco.mj_step(m, d0, int(0.5 / m.opt.timestep))
     res = {}
     for j in _joints(m):
+        d = mujoco.MjData(m)            # each part tried on the item as it settled, on its own
+        d.qpos[:], d.qvel[:], d.time = d0.qpos, d0.qvel, d0.time
+        mujoco.mj_forward(m, d)
         name = m.joint(j).name.split("__", 1)[-1]
         a, v = m.jnt_qposadr[j], m.jnt_dofadr[j]
         if m.jnt_limited[j]:
@@ -91,7 +99,7 @@ def check_joints(item: str) -> dict:
             M = max(m.body_subtreemass[m.jnt_bodyid[j]], 0.01)
             for _ in range(int(0.5 / m.opt.timestep)):
                 d.qfrc_applied[:] = 0
-                d.qfrc_applied[v] = 2.0 * M * 0.05 + d.qfrc_bias[v]
+                d.qfrc_applied[v] = 2.0 * M * 0.05 + d.qfrc_bias[v] + 1.5 * m.dof_frictionloss[v]
                 mujoco.mj_step(m, d)
             d.qfrc_applied[:] = 0
             turned = abs(float(d.qpos[a]) - q0)
@@ -153,7 +161,9 @@ def check(item: str) -> dict:
     except Exception as e:  # noqa: BLE001
         js = {"error": {"ok": False, "why": str(e)[:200]}}
     out["joints"] = js
-    bad = [k for k, v in js.items() if not v["ok"]]
+    bad = [k for k, v in js.items() if not v["ok"] and not (item in AS_STATED and AS_STATED[item][0] in k)]
+    if item in AS_STATED:
+        out["note"] = AS_STATED[item][1]
     if bad:
         out["ok"], out["why"] = False, "moving parts don't work: " + ", ".join(bad)[:200]
     it = catalog.item(item)

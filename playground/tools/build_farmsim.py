@@ -8,7 +8,8 @@ item (tools/build_assets), so they keep NVIDIA's joints, drives, weights and fri
 per item; results in build/farmsim_build.jsonl. RoboFarmSim's own models are in tools/farmsim_own.py.
     python -m playground.tools.build_farmsim reweigh                # real weights (farmsim_masses.json)
 
-Then test them all: python -m playground.tools.check_farmsim
+Then test them all: python -m playground.tools.check_farmsim, and
+    python -m playground.tools.build_farmsim finish                 # leave out failures, fix big items
 """
 from __future__ import annotations
 
@@ -75,9 +76,35 @@ def simready(workers: int, timeout: int, ids: list[str]):
             print(f"{n}/{len(todo)} {r['id']} {'ok' if r['ok'] else 'FAILED ' + r['error']} {r['s']}s", flush=True)
 
 
+BIG, HEAVY = 0.9, 30.0      # m, kg: as tools/finish_extra, anything bigger or heavier stays where it is put
+
+
+def finish():
+    """After the build and the tests (build/farmsim_check.json): leave out what failed (`skip`,
+    with why) and fix big or heavy SimReady items in place. RoboFarmSim's own rows keep theirs."""
+    f = pathlib.Path("build/farmsim_check.json")
+    check = json.loads(f.read_text()) if f.exists() else None      # None: before the tests, only fix big items
+    rows = json.loads(catalog.FARMSIM_FILE.read_text())
+    for r in rows:
+        r.pop("skip", None)
+        meta = catalog.ASSETS / r["id"] / "asset.json"
+        if not meta.exists():
+            r["skip"] = "didn't convert"
+        elif check is not None and r["id"] not in check:
+            r["skip"] = "not tested"
+        elif check is not None and not check[r["id"]]["ok"]:
+            r["skip"] = check[r["id"]]["why"][:160]
+        if "skip" in r or r["source"] == "farmsim":
+            continue
+        a = json.loads(meta.read_text())
+        r["fixed"] = max(a.get("size") or [0]) > BIG or (a.get("mass") or 0) > HEAVY
+    catalog.FARMSIM_FILE.write_text(json.dumps(rows, indent=1) + "\n")
+    print(len(rows), "items;", sum("skip" in r for r in rows), "left out;", sum(r["fixed"] for r in rows if "skip" not in r), "fixed")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["simready", "own", "reweigh"])
+    ap.add_argument("what", choices=["simready", "own", "reweigh", "finish"])
     ap.add_argument("ids", nargs="*")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--timeout", type=int, default=1800)
@@ -86,6 +113,8 @@ def main(argv=None):
         simready(a.workers, a.timeout, a.ids)
     elif a.what == "reweigh":
         reweigh(a.ids)
+    elif a.what == "finish":
+        finish()
     else:
         from . import farmsim_own
         farmsim_own.main(a.ids)
