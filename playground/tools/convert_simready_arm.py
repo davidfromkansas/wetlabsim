@@ -3,8 +3,10 @@ Face) into a MuJoCo model.
 
     python -m playground.tools.convert_simready_arm comau_n220 <package's root usd> wetlabsim/assets/comau_n220
     python -m playground.tools.convert_simready_arm fanuc_crx30ia <package's root usd> wetlabsim/assets/fanuc_crx30ia
+    python -m playground.tools.convert_simready_arm fanuc_crx10ia_l <package's root usd> wetlabsim/assets/fanuc_crx10ia_l
 
-The packages (Comau/N220-27: CC BY 4.0; FANUC-CORPORATION/SimReady-Assets crx30ia: Apache 2.0)
+The packages (Comau/N220-27: CC BY 4.0; FANUC-CORPORATION/SimReady-Assets crx30ia and
+crx10ia_l: Apache 2.0)
 are one serial chain of rigid bodies. Read from the package as published:
 
 - one MuJoCo body per link, placed by the package's joint frames (so the model's zero pose is the
@@ -48,6 +50,14 @@ ARMS = {
     },
     # FANUC CRX-30iA: J6_link turns about its x; the package marks the flange (J6_link/flange).
     "fanuc_crx30ia": {
+        "links": ["base_link"] + [f"J{i}_link" for i in range(1, 7)],
+        "joints": [f"J{i}" for i in range(1, 7)],
+        "variants": {"PhysX": "Enabled"},
+        "flange_from": "prim:flange",
+        "tris": 9000, "tris_base": 9000,
+    },
+    # FANUC CRX-10iA/L: the same make-up as the CRX-30iA (FANUC's package, same revision).
+    "fanuc_crx10ia_l": {
         "links": ["base_link"] + [f"J{i}_link" for i in range(1, 7)],
         "joints": [f"J{i}" for i in range(1, 7)],
         "variants": {"PhysX": "Enabled"},

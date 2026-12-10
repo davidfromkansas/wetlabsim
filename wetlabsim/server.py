@@ -442,7 +442,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise RobotError(f"{p[1:]} moves the whole robot: send it to Robot(), not to one arm")
                     raise RobotError(f"this robot has no {'wheels' if p == '/drive' else p[1:]} to move")
                 if p == "/drive":
-                    mo = s.drive(b.get("vx", 0.0), b.get("yaw_rate", 0.0), b.get("seconds", 1.0))
+                    mo = s.drive(b.get("vx", 0.0), b.get("yaw_rate", 0.0), b.get("seconds", 1.0), b.get("vy", 0.0))
                     return self._json(self._wait(mo, wait, max(timeout, float(b.get("seconds", 1.0)) + 5)))
                 mo = (s.torso_move if p == "/torso" else s.head_move)(b["joints"], b.get("speed"))
                 return self._json(self._wait(mo, wait, timeout))

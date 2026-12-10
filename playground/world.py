@@ -358,7 +358,8 @@ class Station:
             return self.floor_arm["gap"]
         if WS.ROBOTS[self.robot].get("legged"):
             return DOG_GAP
-        return MOBILE_GAP if WS.ROBOTS[self.robot].get("mobile") else HUMANOID_GAP
+        P = WS.ROBOTS[self.robot]
+        return P.get("stand_gap", MOBILE_GAP) if P.get("mobile") else HUMANOID_GAP
 
     @property
     def robot_xy(self) -> tuple:

@@ -545,6 +545,19 @@ ROBOTS = {
         "cameras": {"head": "head", "left_wrist": "wrist_cam_left", "right_wrist": "wrist_cam_right",
                     "side": "side"},      # the station's audience camera (people only)
     },
+    # AgiBot's G2: a wheeled humanoid. Two 7-joint arms with AgiBot's OmniPicker gripper on a
+    # 5-joint body (ankle, knee, waist) with a 3-joint neck, on a chassis of four steered wheels
+    # (it drives in any direction and turns on the spot). From AgiBot's SimReady package
+    # (assets/agibot_g2). As the RB-Y1: the AI drives every joint group itself.
+    "g2": {
+        "name": "AgiBot G2", "gripper": "AgiBot OmniPicker (x2)",
+        "sides": ("left", "right"), "mobile": True,
+        "stand_gap": 0.42,             # the chassis reaches 0.38 m forward of the base's origin
+        "mount_quat": "1 0 0 0",       # the package's +x is forward
+        # AgiBot's head RGB-D camera and the RGB-D camera on each wrist.
+        "cameras": {"head": "head", "left_wrist": "wrist_cam_left", "right_wrist": "wrist_cam_right",
+                    "side": "side"},
+    },
     # DEEP Robotics' robot dogs, from their SimReady packages on NVIDIA SimReady Central with
     # their maker's MJCF (playground/tools/convert_simready_dog.py; assets/deep_robotics_*).
     # No arms: the AI walks them with DEEP Robotics' own walking controller (wetlabsim/dog.py),
@@ -984,6 +997,175 @@ def _rby1(world, mount_site="robot_mount", prefix=""):
                          objtype=mujoco.mjtObj.mjOBJ_SITE, objname=f"{prefix}{side}_ft")
 
 
+# ---------------------------------------------------------------- AgiBot G2
+# AgiBot's SimReady package (agibot-assets/simready-assets g2_omnipicker, Apache 2.0), converted
+# by playground/tools/convert_simready_robot.py (assets/agibot_g2): a wheeled humanoid with two
+# 7-joint arms, each with AgiBot's OmniPicker two-finger gripper, a 5-joint body (ankle, knee,
+# waist pitch, waist roll, waist yaw: AgiBot's "waist & leg" joints), a 3-joint neck, and a
+# chassis on four steered wheels. Joint names are the package's.
+G2_TORSO = [f"idx0{i}_body_joint{i}" for i in range(1, 6)]
+G2_HEAD = [f"idx1{i}_head_joint{i}" for i in range(1, 4)]
+G2_ARM = {"left": [f"idx2{i}_arm_l_joint{i}" for i in range(1, 8)],
+          "right": [f"idx6{i}_arm_r_joint{i}" for i in range(1, 8)]}
+G2_GRIP = {"left": "idx31_gripper_l_inner_joint1", "right": "idx71_gripper_r_inner_joint1"}
+# The four steered wheels, in the order front left, front right, rear left, rear right: each a
+# steering joint (joint1) and a drive joint (joint2), and where it stands from the base's origin
+# (the package's chassis frames: 0.46 m wheelbase, 0.436 m track). Wheels 0.07 m radius.
+G2_WHEELS = [("idx111_chassis_lwheel_front_joint1", "idx112_chassis_lwheel_front_joint2", (0.23, 0.218)),
+             ("idx131_chassis_rwheel_front_joint1", "idx132_chassis_rwheel_front_joint2", (0.23, -0.218)),
+             ("idx121_chassis_lwheel_rear_joint1", "idx122_chassis_lwheel_rear_joint2", (-0.23, 0.218)),
+             ("idx141_chassis_rwheel_rear_joint1", "idx142_chassis_rwheel_rear_joint2", (-0.23, -0.218))]
+G2_WHEEL_RADIUS = 0.07
+# The package's joint speed limits (its URDF limits, rad/s): body 1.21, neck 2.5, arms 3.05 to
+# 3.76, steering 4.08, wheels 20.9 (x 0.07 m = 1.46 m/s, AgiBot's 1.5 m/s chassis speed).
+G2_TORSO_VMAX = np.full(5, 1.21)
+G2_HEAD_VMAX = np.full(3, 2.5)
+G2_ARM_VMAX = np.array([3.05, 3.05, 3.76, 3.76, 3.35, 3.35, 3.35])
+G2_STEER_VMAX = 4.08
+G2_WHEEL_VMAX = 20.9
+# AgiBot publishes no acceleration limits: 10 rad/s^2 for the joints (as the RB-Y1's), and the
+# wheels speed up at 1 m/s^2 (14 rad/s^2), ours.
+G2_AMAX = 10.0
+G2_WHEEL_AMAX = 14.0
+# The steering and wheel motors: the package gives their effort limits (15 Nm steering, 8 Nm
+# wheel) but no gains (its drives are left at zero for a controller to set). Ours: a position
+# loop on each steering joint and a speed loop on each wheel.
+G2_STEER_KP, G2_STEER_KV = 300.0, 10.0
+G2_WHEEL_KV = 30.0
+# The OmniPicker: AgiBot's two-finger gripper, one motor (inner_joint1) driving both fingers
+# through their linkage (the package's mimic joints). -0.785 rad: open, 85 mm between the
+# fingertips; 0: closed, the fingertips touching. TCP: between the fingertips, 15 mm back from
+# their tips, 0.143 m along the arm's end frame (arm_*_end_link: z out of the flange, x the
+# fingers' closing direction).
+G2_GRIP_OPEN, G2_GRIP_CLOSED = -0.785398, 0.0
+G2_TCP = [0.0, 0.0, 0.143]
+# The wrist RGB-D camera, in the box on the bracket above each gripper (the package's
+# gripper_*_camera_link), looking past the fingertips; AgiBot's user manual: RGB view 105 x 85 deg.
+G2_WRIST_CAM = [-0.0135, -0.087, 0.055]
+G2_WRIST_FOVY = 85.0
+# The head's RGB-D camera, at the front of the head (head_link3), looking forward; AgiBot's user
+# manual: depth view 90 x 65 deg.
+G2_HEAD_CAM = [0.115, 0.0, 0.02]
+G2_HEAD_FOVY = 65.0
+# Ready pose (ours; AgiBot publishes none): the body upright at full height, the forearms
+# forward and the grippers pointing straight down, 0.55 m in front of the base's origin, 0.22 m
+# to each side, 1.06 m up (a hand's width above a packing table set 0.42 m in front, see
+# "stand_gap"). Solved by inverse kinematics, the right arm the left's mirror image.
+G2_TORSO_READY = np.zeros(5)
+G2_READY = {"left": np.array([-0.1525, -0.9746, 0.4141, -1.5542, -0.3771, 0.6144, -1.1717]),
+            "right": np.array([0.1525, -0.9746, -0.4141, -1.5542, 0.3771, 0.6144, 1.1717])}
+G2_HEAD_READY = np.array([0.0, 0.0, 0.5])   # tilted down 29 deg (of its 30) onto the table
+
+
+def g2_side(side: str) -> dict:
+    """One arm of an AgiBot G2 with its OmniPicker, as a robot of its own."""
+    s = side[0]
+    return {
+        "name": f"G2 {side} arm", "gripper": "AgiBot OmniPicker", "side": side,
+        "arm_joints": list(G2_ARM[side]), "arm_actuators": list(G2_ARM[side]),
+        "home_q": np.zeros(7), "ready_q": G2_READY[side].copy(),
+        "tcp_site": f"{side}_tcp", "base_body": f"arm_{s}_link1",
+        "frame_body": "base",
+        # The G2's arms have joint torque sensors (AgiBot); the force at the wrist is read where
+        # the gripper bolts on.
+        "ft_site": f"{side}_ft", "ft_body": f"arm_{s}_end_link",
+        "sensors": (f"{side}_ft_force", f"{side}_ft_torque"),
+        "grip_actuator": G2_GRIP[side], "grip_joint": G2_GRIP[side],
+        "grip_open": G2_GRIP_OPEN, "grip_closed": G2_GRIP_CLOSED,
+        "grip_ctrl_range": (G2_GRIP_OPEN, G2_GRIP_CLOSED),
+        "grip_meet": G2_GRIP_CLOSED,
+        "grip_force_at": "actuator",     # the force setting scales the motor's effort limit (10 Nm)
+        "max_opening_mm": 85,
+        "cameras": {"head": "head", "wrist": f"wrist_cam_{side}"},
+        "joint_vmax": G2_ARM_VMAX, "joint_amax": np.full(7, G2_AMAX),
+        "cart_vmax": 1.0, "rot_vmax": 2.0,
+        # AgiBot publishes no noise figure or collision thresholds: none are invented.
+        "ft_noise": (0.0, 0.0), "ft_bias": (0.0, 0.0),
+        "reflex_force": (np.full(3, -1e9), np.full(3, 1e9)),
+        "reflex_torque": (np.full(3, -1e9), np.full(3, 1e9)),
+    }
+
+
+def _g2(world, mount_site="robot_mount", prefix=""):
+    """AgiBot's G2 from its SimReady package (assets/agibot_g2), on the floor at the mount. Set
+    here with MuJoCo's own settings: a free joint (it stands on its wheels), gravity compensation
+    on everything above the chassis (the G2's controller holds its own weight), the steering and
+    wheel motors (see G2_STEER_KP), the materials (rubber tyres and fingertips), the head and
+    wrist cameras, the wrist force/torque sensors and the grip points."""
+    g2 = mujoco.MjSpec.from_file(str(ASSETS / "agibot_g2" / "agibot_g2.xml"))
+    root = g2.body("base_link")
+    root.name = "base"
+    # The wheels' bottoms are 4 cm below the package's base frame: stand it on the floor.
+    root.pos = [0.0, 0.0, G2_WHEEL_RADIUS - 0.03]
+    root.add_freejoint(name="world_j")
+    for g in g2.geoms:
+        if not (g.contype or g.conaffinity):
+            continue
+        body = g.parent.name or ""
+        if "wheel" in body and body.endswith("link2"):
+            _set_material(g, "rubber_pad")          # rubber tyres
+        elif body.startswith("gripper_") and body.endswith("link4"):
+            _set_material(g, "rubber_pad")          # the fingertips' pads
+        else:
+            _set_material(g, "robot")
+    # The package gives the chassis shell (base_link) no collision shape, so it would drive
+    # through tables and boxes: it collides as its own visual meshes' convex hulls (MuJoCo's
+    # collision shape for a mesh), as the robot's other parts.
+    for g in list(g2.geoms):
+        if g.parent.name == "base" and g.type == mujoco.mjtGeom.mjGEOM_MESH and g.group == 2:
+            c = root.add_geom(type=mujoco.mjtGeom.mjGEOM_MESH, meshname=g.meshname, pos=list(g.pos),
+                              quat=list(g.quat), group=3, mass=0)
+            _set_material(c, "robot")
+    for body in g2.bodies:                          # (the package: no self-collision)
+        if body.name not in ("base", "world", ""):
+            g2.add_exclude(bodyname1="base", bodyname2=body.name)
+    for body in g2.bodies:
+        n = body.name or ""
+        if n not in ("base", "world", "chassis_link") and "wheel" not in n:
+            body.gravcomp = 1.0
+    for s, w, _ in G2_WHEELS:
+        a = g2.add_actuator(name=s, target=s, trntype=mujoco.mjtTrn.mjTRN_JOINT)
+        a.gaintype = mujoco.mjtGain.mjGAIN_FIXED
+        a.biastype = mujoco.mjtBias.mjBIAS_AFFINE
+        a.gainprm[0] = G2_STEER_KP
+        a.biasprm[:3] = [0.0, -G2_STEER_KP, -G2_STEER_KV]
+        a.ctrlrange = list(g2.joint(s).range)
+        a.forcerange = [-15.0, 15.0]
+        a = g2.add_actuator(name=w, target=w, trntype=mujoco.mjtTrn.mjTRN_JOINT)
+        a.gaintype = mujoco.mjtGain.mjGAIN_FIXED
+        a.biastype = mujoco.mjtBias.mjBIAS_AFFINE
+        a.gainprm[0] = G2_WHEEL_KV
+        a.biasprm[:3] = [0.0, 0.0, -G2_WHEEL_KV]
+        a.ctrlrange = [-G2_WHEEL_VMAX, G2_WHEEL_VMAX]
+        a.forcerange = [-8.0, 8.0]
+    head = g2.body("head_link3")
+    cam = head.add_camera(name="head", pos=G2_HEAD_CAM, fovy=G2_HEAD_FOVY)
+    cam.alt.type = mujoco.mjtOrientation.mjORIENTATION_XYAXES
+    cam.alt.xyaxes = [0, -1, 0, 0, 0, 1]            # looking forward (+x), level at head pitch 0
+    for side in ("left", "right"):
+        end = g2.body(f"arm_{side[0]}_end_link")
+        # The TCP frame turned half round about x, so that (as the RB-Y1's) a pose with no
+        # rotation points the fingers straight down, closing along x.
+        end.add_site(name=f"{side}_tcp", pos=G2_TCP, quat=[0, 1, 0, 0], size=[0.006] * 3, group=5)
+        end.add_site(name=f"{side}_ft", pos=[0, 0, 0], size=[0.006] * 3, group=5)
+        cpos = np.array(G2_WRIST_CAM)
+        cam = end.add_camera(name=f"wrist_cam_{side}", pos=cpos.tolist(), fovy=G2_WRIST_FOVY)
+        cam.alt.type = mujoco.mjtOrientation.mjORIENTATION_XYAXES
+        # Looking past the fingertips, the image's x along the fingers' closing direction.
+        cam.alt.xyaxes = _look_xyaxes(np.array(G2_TCP) + [0, 0, WRIST_AIM] - cpos, [1.0, 0, 0])
+    _match_options(g2, world=world)
+    site = world.site(mount_site)
+    frame = world.worldbody.add_frame(pos=list(site.pos), quat=list(site.quat))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        world.attach(g2, frame=frame, prefix=prefix)
+    for side in ("left", "right"):
+        world.add_sensor(name=f"{prefix}{side}_ft_force", type=mujoco.mjtSensor.mjSENS_FORCE,
+                         objtype=mujoco.mjtObj.mjOBJ_SITE, objname=f"{prefix}{side}_ft")
+        world.add_sensor(name=f"{prefix}{side}_ft_torque", type=mujoco.mjtSensor.mjSENS_TORQUE,
+                         objtype=mujoco.mjtObj.mjOBJ_SITE, objname=f"{prefix}{side}_ft")
+
+
 # DEEP Robotics' dogs (see ROBOTS): each one's model file, its body (the free-floating root),
 # where it starts (m, the body's height standing in its walking stance), and its cameras: name,
 # the body's site (or a position on the body), where it looks, its vertical field of view (deg).
@@ -1082,7 +1264,8 @@ def _dog(world, robot: str, mount_site="robot_mount", prefix=""):
 
 
 SIDE_PROFILES = {"aloha": lambda side: aloha_side(side), "fr3_duo": lambda side: fr3_duo_side(side),
-                 "g1": lambda side: g1_side(side), "rby1": lambda side: rby1_side(side)}
+                 "g1": lambda side: g1_side(side), "rby1": lambda side: rby1_side(side),
+                 "g2": lambda side: g2_side(side)}
 
 
 def side_profile(robot: str) -> dict:
@@ -1420,6 +1603,8 @@ def add_robot(world, robot: str, mount: str = "robot_mount", prefix: str = ""):
         return _big_arm(world, robot, mount, prefix)
     if robot == "rby1":
         return _rby1(world, mount, prefix)
+    if robot == "g2":
+        return _g2(world, mount, prefix)
     if robot in DOGS:
         return _dog(world, robot, mount, prefix)
     if robot in _MA.ARMS:
