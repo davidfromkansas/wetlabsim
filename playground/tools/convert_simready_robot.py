@@ -25,8 +25,10 @@ below switched on):
 - each driven joint's position drive (stiffness and damping, per degree turned to per radian)
   and effort limit as a MuJoCo position actuator; velocity limits go to conversion.json;
 - each body's collision shapes as the package asks (a convex hull, convex pieces for a convex
-  decomposition, MuJoCo's own shape for a primitive), with the package's collision filtering
-  (filtered pairs) as contact excludes;
+  decomposition, MuJoCo's own shape for a primitive; none for a collider the package switches
+  off), with the package's collision filtering
+  (filtered pairs, and no self-collision where the articulation switches it off) as contact
+  excludes;
 - the visual meshes in the package's own colours (one mesh per body and colour), simplified.
 """
 from __future__ import annotations
@@ -73,7 +75,9 @@ PACKAGES = {
                                     "Fingertip": "Std"}, "tris": 6000,
                        "split": ("left_finger_joint", "right_finger_joint")},
     # AgiBot G2 with OmniPicker grippers: AgiBot's own MuJoCo physics layer.
-    "agibot_g2": {"variants": {"Physics": "mujoco"}, "tris": 5000},
+    # Two of its links (body_link4, head_link1) state inertias no rigid body can have (A + B < C):
+    # MuJoCo's compiler option balanceinertia makes them physical.
+    "agibot_g2": {"variants": {"Physics": "physics"}, "tris": 5000, "balanceinertia": True},
 }
 AXES = {"X": np.array([1.0, 0, 0]), "Y": np.array([0, 1.0, 0]), "Z": np.array([0, 0, 1.0])}
 
@@ -191,13 +195,24 @@ def convert(name: str, usd: pathlib.Path, out: pathlib.Path) -> dict:
 
     Tsaved = {p: _rigid(W(p), mpu) for p in rb}          # each body's frame as the file has it
     Tinv = {p: np.linalg.inv(t) for p, t in Tsaved.items()}
+    # A collider the package switches off (physics:collisionEnabled = false) doesn't collide:
+    # leave it out (set inactive on the stage in memory; its looks stay with the visual meshes).
+    off = [p for p in Usd.PrimRange(stage.GetPseudoRoot(), Usd.TraverseInstanceProxies())
+           if p.HasAPI(UsdPhysics.CollisionAPI) and p.GetAttribute("physics:collisionEnabled").HasAuthoredValue()
+           and not p.GetAttribute("physics:collisionEnabled").Get()]
+    off_paths = {str(p.GetPath()) for p in off}
     groups, colliders, _, _ = read(stage, by_body=True)
+    if off_paths:
+        colliders = [c for c in colliders if c.get("path") not in off_paths]
+
 
     (out / "assets").mkdir(parents=True, exist_ok=True)
     for f in (out / "assets").glob("*.obj"):
         f.unlink()
     xml = ET.Element("mujoco", model=name)
-    ET.SubElement(xml, "compiler", angle="radian", meshdir="assets", autolimits="true")
+    comp = ET.SubElement(xml, "compiler", angle="radian", meshdir="assets", autolimits="true")
+    if cfg.get("balanceinertia"):
+        comp.set("balanceinertia", "true")
     top = ET.SubElement(xml, "default")
     ET.SubElement(top, "mesh", inertia="shell")       # every body states its own inertia
     default = ET.SubElement(top, "default", {"class": name})
@@ -207,6 +222,8 @@ def convert(name: str, usd: pathlib.Path, out: pathlib.Path) -> dict:
     ET.SubElement(ET.SubElement(default, "default", {"class": "collision"}), "geom", group="3")
     asset = ET.SubElement(xml, "asset")
     report: dict = {"bodies": {}, "joints": {}, "mimic": {}}
+    if off_paths:
+        report["colliders_switched_off"] = sorted(off_paths)
 
     # ---- visual meshes: one per body and colour
     mats: dict = {}
@@ -383,6 +400,19 @@ def convert(name: str, usd: pathlib.Path, out: pathlib.Path) -> dict:
             if t in rb and t != p and frozenset((p, t)) not in seen:
                 seen.add(frozenset((p, t)))
                 ET.SubElement(contact, "exclude", body1=bname[p], body2=bname[t])
+    # The articulation's own self-collision switch (Newton's selfCollisionEnabled, PhysX's
+    # enabledSelfCollisions): off means no two of the robot's bodies collide with each other.
+    art = next((p for p in order if rb[p].HasAPI(UsdPhysics.ArticulationRootAPI)), None)
+    selfcol = [_get(rb[art], a) for a in ("newton:selfCollisionEnabled", "physxArticulation:enabledSelfCollisions")
+               if art and rb[art].GetAttribute(a) and rb[art].GetAttribute(a).HasAuthoredValue()]
+    if selfcol and not any(selfcol):
+        solid = [p for p in order if col[p]]
+        for i, p in enumerate(solid):
+            for t in solid[i + 1:]:
+                if frozenset((p, t)) not in seen:
+                    seen.add(frozenset((p, t)))
+                    ET.SubElement(contact, "exclude", body1=bname[p], body2=bname[t])
+        report["self_collision"] = False
     if not len(contact):
         xml.remove(contact)
 

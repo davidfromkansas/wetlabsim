@@ -19,7 +19,7 @@ DIRS = {"franka": AGENT / "datasheets", "aloha": AGENT / "aloha" / "datasheets",
         "fr3_duo": AGENT / "fr3_duo" / "datasheets", "g1": AGENT / "g1" / "datasheets",
         "piper": AGENT / "piper" / "datasheets", "n220": AGENT / "n220" / "datasheets",
         "crx30ia": AGENT / "crx30ia" / "datasheets",
-        "rby1": AGENT / "rby1" / "datasheets",
+        "rby1": AGENT / "rby1" / "datasheets", "g2": AGENT / "g2" / "datasheets",
         "lite3": AGENT / "lite3" / "datasheets", "m20": AGENT / "m20" / "datasheets"}
 # The arms from MuJoCo Menagerie (wetlabsim/menagerie_arms.py): agent/<robot>/datasheets.
 DIRS.update({r: AGENT / r / "datasheets" for r in (
