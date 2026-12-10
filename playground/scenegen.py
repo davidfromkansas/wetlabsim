@@ -842,32 +842,36 @@ PRESETS["car"] = {
     ],
 }
 
-# Space: an orbital platform, Space mode switched on (settings.SPACE: no gravity, no air). Three
-# arms on work benches bolted to the deck, each with a task that only works this way in orbit,
-# and NASA's Hubble Space Telescope drifting past (its real 11,110 kg: a nudge barely moves it).
+# Space: Space mode switched on (settings.SPACE: no gravity, no air) and NASA's Space Shuttle in
+# orbit with its payload bay open. There are no tables in space: each arm is fixed to one of the
+# bay's keel fittings (catalog.ANCHORS), with a task that only works this way in orbit. The
+# Hubble Space Telescope floats alongside (its real 11,110 kg: a nudge barely moves it) and an
+# astronaut stands on the starboard sill.
 PRESETS["space"] = {
-    "title": "Orbital platform", "label": "Space",
-    "plan": "An orbital platform in low Earth orbit: three arms on work benches bolted to the deck, "
-            "NASA EVA tools on the benches, CubeSats and an astronaut nearby, and the Hubble Space "
-            "Telescope drifting past. No gravity and no air: whatever is let go keeps floating.",
+    "title": "Space Shuttle in orbit", "label": "Space",
+    "plan": "The Space Shuttle in low Earth orbit with its payload bay doors open. Three arms are "
+            "fixed to anchor points on the bay's keel, each with a NASA EVA tool in front of it. "
+            "An astronaut stands on the sill and the Hubble Space Telescope floats alongside. "
+            "No gravity and no air: whatever is let go keeps floating.",
     "settings": {"option": dict(ST.SPACE)},
     "stations": [
-        {"robot": "franka", "kind": "orbital", "x": 0.0, "y": 0.0, "yaw": 90,
-         "task": "Pick up the wrench and give it a gentle push off into space, away from the platform. "
-                 "The area beyond the platform is clear."},
-        {"robot": "fr3_duo", "kind": "orbital", "x": 2.4, "y": 0.0, "yaw": 90,
+        {"robot": "franka", "kind": "bare", "at": 0, "on": True, "x": -2.0, "y": 0.0, "yaw": 0,
+         "task": "Pick up the wrench and give it a gentle push up and out of the payload bay, into space. "
+                 "The space above the bay is clear."},
+        {"robot": "fr3_duo", "kind": "bare", "at": 0, "on": True, "x": 2.0, "y": 0.0, "yaw": 0,
          "task": "Pick up the pistol grip tool with one arm and hand it over to your other arm."},
-        {"robot": "ur5e", "kind": "orbital", "x": -2.4, "y": 0.0, "yaw": 90,
-         "task": "Pick up the ratchet, lift it 20 cm above the bench and let go, so it floats there."},
+        {"robot": "ur5e", "kind": "bare", "at": 0, "on": True, "x": -6.0, "y": 0.0, "yaw": 0,
+         "task": "Pick up the ratchet, lift it 20 cm and let go, so it floats there."},
     ],
-    "furniture": [],
+    "furniture": [{"item": "space_shuttle", "x": 0.0, "y": 0.0, "yaw": 0}],
     "objects": [
-        {"item": "space_wrench", "on": "station", "station": 0, "x": 0.15, "y": 0.0, "yaw": 0},
-        {"item": "space_pistol_grip_tool", "on": "station", "station": 1, "x": 0.15, "y": 0.0, "yaw": 90},
-        {"item": "space_ratchet", "on": "station", "station": 2, "x": 0.15, "y": 0.0, "yaw": 0},
-        {"item": "space_cubesat_2u", "on": "floor", "x": -1.4, "y": -2.2, "yaw": 20},
-        {"item": "space_astronaut", "on": "floor", "x": 1.2, "y": -2.0, "yaw": 160},
-        {"item": "space_hubble", "on": "floor", "x": 0.0, "y": 9.0, "yaw": 0},
+        {"item": "space_wrench", "on": "furniture", "furniture": 0, "dx": -1.45, "dy": 0.0, "yaw": 0},
+        {"item": "space_pistol_grip_tool", "on": "furniture", "furniture": 0, "dx": 2.6, "dy": 0.0, "yaw": 90},
+        {"item": "space_ratchet", "on": "furniture", "furniture": 0, "dx": -5.45, "dy": 0.0, "yaw": 0},
+        {"item": "space_astronaut", "on": "furniture", "furniture": 0, "dx": 4.5, "dy": -2.55, "yaw": 90,
+         "overhang": True},
+        {"item": "space_hubble", "on": "floor", "x": -2.0, "y": 19.5, "yaw": 0},
+        {"item": "space_cubesat_2u", "on": "floor", "x": 13.0, "y": 6.0, "yaw": 20},
     ],
 }
 
@@ -1116,6 +1120,8 @@ class Build:
             s.pause()
             if self.preset and lay.get("settings"):
                 s.merge_settings(lay["settings"])
+            if s.space:
+                self._starter_aboard()
             off = self._free_spot(stations, furniture, objects)
             if off is None:
                 raise ModelError("there's no free floor space big enough for this scene: "
@@ -1382,6 +1388,16 @@ class Build:
             out.append(_item_rect(p.item, p.pos[0], p.pos[1], p.yaw))
         return out
 
+    def _starter_aboard(self):
+        """In space there are no tables: a new lab's own robot (still on its table, with nothing
+        else in the lab and nothing done yet) is taken off its table, and the scene fixes its own
+        arms to the spacecraft. A lab with anything more in it is left as it is."""
+        s = self.sim
+        if (len(s.stations) == 1 and not s.placed and not s.stations[0].bare and not s.stations[0].moved
+                and not self.sess.undo and not self.sess.unsent):
+            self.before = s.scene_state()       # Undo puts it back
+            s.remove_station(s.stations[0].uid, keep_table=False)
+
     def _free_spot(self, stations, furniture, objects):
         """Where to move the whole scene so it stands clear of everything already there: the
         free spot nearest the middle of what's there (or the middle of the floor)."""
@@ -1398,7 +1414,7 @@ class Build:
             mx = my = 0.0
         cands = sorted({(round(mx + 0.5 * i, 2), round(my + 0.5 * j, 2)) for i in range(-60, 61)
                         for j in range(-60, 61)}, key=lambda v: (v[0] - mx) ** 2 + (v[1] - my) ** 2)
-        lim = W.FLOOR_HALF - 0.2
+        lim = s.floor_half - 0.2
         for tx, ty in cands:
             ox, oy = tx - cx, ty - cy
             if x0 + ox < -lim or x1 + ox > lim or y0 + oy < -lim or y1 + oy > lim:
@@ -1406,7 +1422,9 @@ class Build:
             mine = [(r[0] + ox, r[1] + oy, r[2] + ox, r[3] + oy) for r in rs]
             if any(_hit(a, b, 0.4) for a in mine for b in taken):
                 continue
-            if all(s.station_spot(st["x"] + ox, st["y"] + oy, st["yaw"], kind=st["kind"])["valid"]
+            # (in space a robot goes on its spacecraft's anchor point, which isn't there yet)
+            if all((s.space and st["kind"] == "bare")
+                   or s.station_spot(st["x"] + ox, st["y"] + oy, st["yaw"], kind=st["kind"])["valid"]
                    for st in stations):
                 return ox, oy
         return None
@@ -1687,6 +1705,12 @@ class Build:
         if self.undone:
             return None
         s = self.sim
+        if getattr(self, "before", None) is not None:     # the lab as it was, its own robot on its table
+            for u in self.stations:
+                self.sess.unsent.pop(u, None)
+            s.restore_scene(self.before)
+            self.undone = True
+            return None
         with s.lock:
             s._sync_placed()
             keep = {u for u in self.objects}

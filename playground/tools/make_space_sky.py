@@ -9,7 +9,6 @@ Writes
       robots' cameras and the run videos;
   playground/static/space_sky.jpg   the same sky as one panorama for the browser's 3D view
       (mapped onto a sphere around the camera, view3d.js);
-  playground/textures/space_deck.png   the deck plating robots and stations stand on in Space.
 
 Earth's surface is NASA's Blue Marble (public domain, NASA Earth Observatory; Wikimedia Commons
 "Whole world - land and oceans 12000.jpg"); the clouds, air glow and stars are drawn here from a
@@ -23,12 +22,11 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SKY_DIR = ROOT / "textures" / "space_sky"
 PANO = ROOT / "static" / "space_sky.jpg"
-DECK = ROOT / "textures" / "space_deck.png"
 BLUE_MARBLE = "https://commons.wikimedia.org/wiki/Special:FilePath/Whole_world_-_land_and_oceans_12000.jpg?width=4096"
 
 R_EARTH = 6371.0        # km
@@ -221,34 +219,6 @@ def panorama(earth_img, w=4096):
     print("wrote", PANO)
 
 
-def deck(seed=5):
-    """Deck plating: 1 m square grey aluminium panels with seams, rivets and handrail sockets,
-    a 2 x 2 m patch that repeats."""
-    rng = np.random.default_rng(seed)
-    N = 1024
-    base = 0.47 + 0.035 * rng.standard_normal((N, N))
-    img = Image.fromarray((np.clip(base, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
-    img = Image.merge("RGB", [img.point(lambda x: int(x * 0.96)), img.point(lambda x: int(x * 0.98)), img])
-    dr = ImageDraw.Draw(img)
-    P = N // 2                                   # px a panel
-    for i in range(3):
-        for y in (i * P - 2, i * P - 1, i * P, i * P + 1):
-            dr.line([(0, y), (N, y)], fill=(58, 60, 64))
-            dr.line([(y, 0), (y, N)], fill=(58, 60, 64))
-    for px0 in (0, P):
-        for py0 in (0, P):
-            for k in range(1, 8):
-                for (x, y) in ((px0 + k * P // 8, py0 + 14), (px0 + k * P // 8, py0 + P - 14),
-                               (px0 + 14, py0 + k * P // 8), (px0 + P - 14, py0 + k * P // 8)):
-                    dr.ellipse([x - 4, y - 4, x + 4, y + 4], fill=(150, 152, 156), outline=(80, 82, 86))
-            cx, cy = px0 + P // 2, py0 + P // 2           # a handrail socket in each panel's middle
-            dr.rectangle([cx - 26, cy - 26, cx + 26, cy + 26], outline=(200, 170, 40), width=5)
-            dr.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=(40, 42, 46))
-    DECK.parent.mkdir(parents=True, exist_ok=True)
-    img.save(DECK, optimize=True)
-    print("wrote", DECK)
-
-
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     src = Path(argv[0]) if argv else Path("/tmp/blue_marble.jpg")
@@ -257,7 +227,6 @@ def main(argv=None):
         src.write_bytes(urllib.request.urlopen(req, timeout=120).read())
     im = np.asarray(Image.open(src).convert("RGB")).astype(np.float64) / 255.0
     earth = np.where(im <= 0.04045, im / 12.92, ((im + 0.055) / 1.055) ** 2.4)    # to linear
-    deck()
     faces(earth)
     panorama(earth)
 

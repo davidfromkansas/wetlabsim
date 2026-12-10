@@ -211,7 +211,7 @@ const PRESETS = [
   {k: 'wetlab', name: 'Wet lab', sub: 'Load a centrifuge', img: '/pg/static/scene_wetlab.jpg', words: 'wet lab laboratory bench centrifuge pipette tube tubes biology bio sample plate reader fume hood incubator'},
   {k: 'factory', name: 'Factory', sub: 'Sort parts', img: '/pg/static/scene_factory.jpg', words: 'factory assembly line conveyor parts sort sorting warehouse boxes totes pallet forklift gearbox'},
   {k: 'car', name: 'Car assembly', sub: 'Fit a wheel', img: '/pg/static/scene_car.jpg', words: 'car assembly automotive wheel hood vehicle auto engine brake garage'},
-  {k: 'space', name: 'Space', sub: 'Three arms in orbit', img: '/pg/static/scene_space.jpg', words: 'space orbit orbital outer zero gravity weightless satellite cubesat astronaut nasa hubble station iss rocket'},
+  {k: 'space', name: 'Space', sub: 'Arms on a Space Shuttle in orbit', img: '/pg/static/scene_space.jpg', words: 'space shuttle payload bay anchor orbit orbital outer zero gravity weightless satellite cubesat astronaut nasa hubble station iss rocket'},
 ];
 const LABS = [
   {k: 'wetrobo_x', name: 'Incubator lab X', sub: 'WetRobo', img: '/pg/static/wetrobo/lab_x.jpg', words: 'lab laboratory incubator petri dish bottle biology wetrobo cell culture'},

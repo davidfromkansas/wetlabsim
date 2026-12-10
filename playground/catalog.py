@@ -501,6 +501,10 @@ ITEMS += [(u["id"], u["tab"], u["label"], u["source"] + ":" + u["folder"], False
 SPACE = json.loads((pathlib.Path(__file__).parent / "space_library.json").read_text())
 ITEMS += [(u["id"], "Space", u["label"], "nasa3d:" + u["folder"], False, u["fixed"]) for u in SPACE]
 SPACE_CATS = {u["id"]: ["Space", u["cat"]] for u in SPACE}
+# A spacecraft robots can be fixed to (Space mode): its anchor points, as on the real thing (the
+# Shuttle's payload bay keel and longeron fittings), each [x, y, z, heading in degrees, name] in
+# the object's own frame (m, from its bottom centre). A robot in space goes only on one of these.
+ANCHORS = {u["id"]: u["anchors"] for u in SPACE if u.get("anchors")}
 
 # Tubes with screw caps in five more cap colours, as labs colour-code their tubes by cap. Each is a
 # copy of its tube with only the cap's colour changed (tools/build_cap_colors.py): the shape,
@@ -629,7 +633,12 @@ ROBOTS += [{"id": r, "label": a["name"], "maker": a["maker"], "gripper": _MA.pro
 
 
 def robots() -> list[dict]:
-    return ROBOTS
+    """The robot picker's list. no_space: a robot that walks, rolls or stands on a factory floor,
+    which can't be fixed to a spacecraft's anchor point in Space mode."""
+    from wetlabsim import scene as WS
+    return [{**r, **({"no_space": True} if any(WS.ROBOTS.get(r["id"], {}).get(k) for k in
+                                                ("humanoid", "mobile", "legged", "floor")) else {})}
+            for r in ROBOTS]
 
 
 DEFAULT_TABLE = "table_packing"

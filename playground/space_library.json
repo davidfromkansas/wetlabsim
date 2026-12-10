@@ -353,5 +353,127 @@
   "cat": "Crewed spacecraft",
   "collision": "pieces",
   "fixed": false
+ },
+ {
+  "id": "space_shuttle",
+  "label": "Space Shuttle orbiter, payload bay open",
+  "folder": "Space Shuttle (D)",
+  "file": "Space Shuttle (D).glb",
+  "size": 37.24,
+  "fit": "x",
+  "turn": [
+   -90,
+   0,
+   0
+  ],
+  "parts": [
+   {
+    "file": "Space Shuttle (D) door-prt.glb",
+    "hinge": [
+     107.1,
+     18.2
+    ],
+    "deg": -175
+   },
+   {
+    "file": "Space Shuttle (D) door-stb.glb",
+    "hinge": [
+     -107.1,
+     18.2
+    ],
+    "deg": 175
+   }
+  ],
+  "mass": 78000,
+  "mass_source": "NASA: the orbiter's empty weight, about 172,000 lb",
+  "cat": "Spacecraft robots attach to",
+  "collision": "pieces",
+  "coacd": [
+   0.015,
+   250,
+   150
+  ],
+  "fixed": true,
+  "anchors": [
+   [
+    -6.0,
+    0.0,
+    1.17,
+    0,
+    "keel fitting"
+   ],
+   [
+    -2.0,
+    0.0,
+    1.17,
+    0,
+    "keel fitting"
+   ],
+   [
+    2.0,
+    0.0,
+    1.17,
+    0,
+    "keel fitting"
+   ],
+   [
+    6.0,
+    0.0,
+    1.17,
+    0,
+    "keel fitting"
+   ],
+   [
+    -6.0,
+    2.5,
+    4.0,
+    -90,
+    "port longeron fitting"
+   ],
+   [
+    0.0,
+    2.5,
+    4.0,
+    -90,
+    "port longeron fitting"
+   ],
+   [
+    6.0,
+    2.5,
+    4.0,
+    -90,
+    "port longeron fitting"
+   ],
+   [
+    -6.0,
+    -2.5,
+    4.0,
+    90,
+    "starboard longeron fitting"
+   ],
+   [
+    0.0,
+    -2.5,
+    4.0,
+    90,
+    "starboard longeron fitting"
+   ]
+  ],
+  "fine": {
+   "lo": [
+    -8.9,
+    -2.75,
+    0.5
+   ],
+   "hi": [
+    9.9,
+    2.75,
+    4.25
+   ],
+   "cell": [
+    1.0,
+    0.25
+   ]
+  }
  }
 ]

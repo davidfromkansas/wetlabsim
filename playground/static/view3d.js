@@ -303,6 +303,7 @@ export function start({stage, base = '', onReady}) {
     if (DP && DP.untilScene) previewOff();     // the dropped object is in the world now
     glassRoom.visible = !!sc.floorfx;
     setSpace(!!sc.space);
+    setAnchors(sc.anchors || []);
     if (!V.ready) { V.ready = true; onReady && onReady(); }
   }
   // Space mode: the view from orbit (Earth below, stars, the Sun), the same sky the robots'
@@ -322,6 +323,57 @@ export function start({stage, base = '', onReady}) {
     scene.background = new THREE.Color(on ? 0x000000 : 0x071019);
     V.space = on;
   }
+  // Space mode: a spacecraft's free anchor points (sim.anchors), where a robot can be fixed, as
+  // glowing rings with a notch for the way a robot put there faces (the way Kerbal Space
+  // Program shows a part's attach nodes). Clicking one adds a robot there (the page's pick).
+  const anchorGroup = new THREE.Group(); scene.add(anchorGroup);
+  const ancRing = new THREE.MeshBasicMaterial({color: 0x5EEAD4, transparent: true, opacity: 0.95, depthWrite: false});
+  const ancHalo = new THREE.MeshBasicMaterial({color: 0x2DD4BF, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide});
+  const ancHot = new THREE.MeshBasicMaterial({color: 0xFDE68A, transparent: true, opacity: 1, depthWrite: false});
+  V.anchors = []; V.anchorsOn = true; V.anchorHot = null;
+  function setAnchors(list) {
+    [...anchorGroup.children].forEach(c => { anchorGroup.remove(c); c.traverse(o => o.geometry && o.geometry.dispose()); });
+    V.anchors = list.filter(a => !a.robot);
+    for (const a of V.anchors) {
+      const g = new THREE.Group(); g.position.set(a.pos[0], a.pos[1], a.pos[2] + 0.006); g.rotation.z = a.heading; g.userData.id = a.id;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 10, 48), ancRing); g.add(ring);
+      const halo = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.24, 48), ancHalo); g.add(halo); g.userData.halo = halo;
+      const notch = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.07, 12), ancRing);
+      notch.rotation.z = -Math.PI / 2; notch.position.set(0.19, 0, 0); g.add(notch);
+      g.userData.ring = ring; g.userData.notch = notch;
+      anchorGroup.add(g);
+    }
+  }
+  function drawAnchors() {
+    anchorGroup.visible = !!V.space && V.anchorsOn && V.anchors.length > 0;
+    if (!anchorGroup.visible) return;
+    const t = performance.now() / 1000;
+    for (const g of anchorGroup.children) {
+      const hot = g.userData.id === V.anchorHot;
+      const k = 1 + 0.18 * Math.sin(t * 3 + g.position.x);
+      g.userData.halo.scale.setScalar(hot ? 1.25 : k);
+      g.userData.ring.material = g.userData.notch.material = hot ? ancHot : ancRing;
+      g.scale.setScalar(Math.max(1, camera.position.distanceTo(g.position) / 6));   // still easy to see from far
+    }
+  }
+  V.setAnchorsShown = (on) => { V.anchorsOn = !!on; };
+  // The free anchor point under the pointer (its ring, or close to it on screen), or null.
+  V.anchorAt = (clientX, clientY) => {
+    if (!anchorGroup.visible) return null;
+    const r = renderer.domElement.getBoundingClientRect();
+    let best = null, bd = Infinity;
+    for (const g of anchorGroup.children) {
+      const c = g.position.clone().project(camera);
+      if (c.z >= 1) continue;
+      const e = g.position.clone().add(new THREE.Vector3(0.24 * g.scale.x, 0, 0)).project(camera);
+      const x = (c.x + 1) / 2 * r.width + r.left, y = (1 - c.y) / 2 * r.height + r.top;
+      const rad = Math.max(16, Math.hypot((e.x - c.x) / 2 * r.width, (e.y - c.y) / 2 * r.height) + 6);
+      const d = Math.hypot(clientX - x, clientY - y);
+      if (d < rad && d < bd) { best = g.userData.id; bd = d; }
+    }
+    return best;
+  };
+  V.setAnchorHot = (id) => { V.anchorHot = id || null; };
   // Free the old worlds after the new one has been drawn: their shaders are then in use again
   // by the new world's materials, so they aren't thrown away and rebuilt.
   function freeRetired() {
@@ -541,7 +593,7 @@ export function start({stage, base = '', onReady}) {
     if (V.glide) glideStep();
     const {pos, look} = camFrame(V.cam);
     camera.position.copy(pos); camera.lookAt(look);
-    drawPreview(); drawGizmo(); drawMarks(); drawDragPreview();
+    drawPreview(); drawGizmo(); drawMarks(); drawDragPreview(); drawAnchors();
     if (V.onFrame) V.onFrame();
     roomClock.value = performance.now() / 1000;
     if (glassRoom.visible && automaton.advance(roomClock.value)) gridFlow.needsUpdate = true;

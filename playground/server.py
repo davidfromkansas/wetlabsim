@@ -1858,6 +1858,8 @@ class PGHandler(Handler):
         out = S3.scene(m, ver)
         space = ST.is_space(self.sim.settings)
         out["space"] = space                                 # Space mode: the orbit sky, no Tron floor
+        out["anchors"] = [{k: a[k] for k in ("id", "pos", "heading", "robot")} for a in self.sim.anchors()] \
+            if space and self.sim.scene_mode == "free" else []     # spacecraft's anchor points, drawn as rings
         out["floorfx"] = self.sim.scene_mode == "free" and not space   # the Tron floor, drawn by the page
         out["lcd"] = ro.colors if ro else []                 # scales' screen digits: lit, unlit colours
         return out
@@ -2001,6 +2003,7 @@ class PGHandler(Handler):
                 runs = self._runs_status() if info["mode"] == "free" else {}
                 run = runs.get(info["active"], {"active": False}) if info["mode"] == "free" else self.runner.status()
                 return self._json({**info, "run": run, "runs": runs, "locked": self._locked(),
+                                   "space": self.sim.space and info["mode"] == "free",
                                    "undo": len(self.sess.undo), "redo": len(self.sess.redo),
                                    "wetbench": self.wetbench.status(),
                                    "session": {"id": self.sess.id, "name": self.sess.name,
@@ -2325,12 +2328,19 @@ class PGHandler(Handler):
                     return self._json({"ok": False, "error": lock})
             if p == "/pg/station/add":
                 kind = b.get("kind", "table")
-                spot = s.probe_station(float(b["u"]), float(b["v"]), float(b.get("yaw", 0.0)), kind=kind,
-                                       robot=b.get("robot", "franka"))
+                if b.get("anchor"):        # Space mode: a robot onto the anchor point the user clicked
+                    a = s.anchor(str(b["anchor"]))
+                    kind = "bare"
+                    spot = s.robot_spot(b.get("robot", "franka"), a["pos"][0], a["pos"][1], a["heading"]) if a and a["robot"] is None \
+                        else {"valid": False, "reason": "that anchor point is taken" if a else "that anchor point is gone"}
+                    b["yaw"] = a["heading"] if a else 0.0
+                else:
+                    spot = s.probe_station(float(b["u"]), float(b["v"]), float(b.get("yaw", 0.0)), kind=kind,
+                                           robot=b.get("robot", "franka"))
                 s.clear_ghost()
                 if not spot.get("valid"):
                     return self._json({"ok": False, "error": spot.get("reason") or "can't go there"})
-                uid = s.add_station(b.get("robot", "franka"), spot["pos"], float(b.get("yaw", 0.0)), kind,
+                uid = s.add_station(b.get("robot", "franka"), spot["pos"], float(spot.get("yaw", b.get("yaw", 0.0)) if kind == "bare" else b.get("yaw", 0.0)), kind,
                                     task=str(b.get("task") or ""), free=bool(b.get("free")),
                                     ground=float(spot.get("ground") or 0.0), check=True)
                 s.frame_station(uid)
@@ -2347,7 +2357,7 @@ class PGHandler(Handler):
                 s.clear_ghost()
                 if not spot.get("valid"):
                     return self._json({"ok": False, "error": spot.get("reason") or "can't go there"})
-                s.move_station(st.uid, spot["pos"], yaw)
+                s.move_station(st.uid, spot["pos"], spot.get("yaw", yaw) if s.space and st.bare and "u" in b else yaw)
                 return self._json({"ok": True})
             if p == "/pg/station/rotate":
                 st = s.station(b["uid"])

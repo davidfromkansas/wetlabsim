@@ -23,6 +23,7 @@ from wetlabsim import tasks as WT
 from wetlabsim.sim import Arm, Humanoid, Mobile, Quadruped, RobotError, Sim, TwoArm
 
 from . import catalog, tron
+from . import settings as ST
 from . import libero as LB
 from . import wetrobo as WR
 from . import world as W
@@ -745,6 +746,8 @@ class PlaygroundSim(Sim):
             self._restore_rooms(rooms)      # LIBERO rooms as they were (a new one: its layout)
             d.time = old_d.time
             mujoco.mj_forward(m, d)
+            if not m.opt.gravity.any():     # in zero g, nothing starts pressed into anything
+                self._clear_start_overlaps()
             self._wall0, self._sim0 = time.perf_counter(), d.time
             self._model_ver += 1
             del old_d, snaps
@@ -877,7 +880,7 @@ class PlaygroundSim(Sim):
             raise RobotError(f"only X and Y: {self.can_lift(uid)}")
         if lift > LIFT_MAX:
             raise RobotError(f"at most {LIFT_MAX * 100:.0f} cm up")
-        if abs(x) > W.FLOOR_HALF + 1.0 or abs(y) > W.FLOOR_HALF + 1.0:
+        if abs(x) > self.floor_half + 1.0 or abs(y) > self.floor_half + 1.0:
             raise RobotError("off the floor")
         with self.lock:
             R = self.obj_rot(uid)
@@ -991,7 +994,7 @@ class PlaygroundSim(Sim):
             for p in ps:
                 m = mids[p.uid]
                 x, y = float(m[0]) + dx, float(m[1]) + dy
-                if abs(x) > W.FLOOR_HALF + 1.0 or abs(y) > W.FLOOR_HALF + 1.0:
+                if abs(x) > self.floor_half + 1.0 or abs(y) > self.floor_half + 1.0:
                     spots = None
                     break
                 s = self.support(p.item, x, y, rot=rots[p.uid])
@@ -1098,7 +1101,7 @@ class PlaygroundSim(Sim):
                        key=lambda v: (v[0] ** 2 + v[1] ** 2, -v[0], v[1]))
 
         def clear(dx, dy) -> bool:
-            if any(max(abs(x + dx), abs(y + dy)) > W.FLOOR_HALF for x, y in pts):
+            if any(max(abs(x + dx), abs(y + dy)) > self.floor_half for x, y in pts):
                 return False
             new_sts = [moved(st, dx, dy) for st in sts]
             new_r = [(r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy) for r in own_r]
@@ -1657,21 +1660,106 @@ class PlaygroundSim(Sim):
                     heading: float | None = None):
         return self._no_overlap(lambda: {("robot", uid)}, lambda: self._place_robot(uid, x, y, z, heading))
 
+    @property
+    def space(self) -> bool:
+        """Space mode (settings.SPACE): no gravity. Robots then go only on anchor points."""
+        return ST.is_space(self.settings)
+
+    @property
+    def floor_half(self) -> float:
+        """How far from the middle things may go (m): the floor's half width, or in space, where
+        there is no floor, as far as a spacecraft as big as the Shuttle needs (world.SPACE_HALF)."""
+        return W.SPACE_HALF if self.space else W.FLOOR_HALF
+
+    ANCHOR_SNAP = 0.6       # m: a robot dropped this close to a free anchor point goes on it
+
+    def anchors(self, exclude: str | None = None) -> list[dict]:
+        """The anchor points of the spacecraft in the scene (catalog.ANCHORS), in the world: id,
+        pos, heading (rad), host and its label, the fitting's name, and the robot on it (None:
+        free; exclude: a robot being moved counts as gone). Only a spacecraft standing upright
+        offers them: a robot is mounted upright."""
+        out = []
+        for p in self.placed:
+            A = catalog.ANCHORS.get(p.item)
+            if not A:
+                continue
+            R = W._rot(p.quat or W.yaw_quat(p.yaw))
+            if R[2, 2] < 0.999:
+                continue
+            turn = math.atan2(R[1, 0], R[0, 0])
+            host = catalog.item(p.item)["label"].split(",")[0]
+            for k, (ax, ay, az, deg, name) in enumerate(A):
+                w = np.asarray(p.pos, float) + R @ np.array([ax, ay, az], float)
+                on = next((st.uid for st in self.stations if st.bare and st.uid != exclude
+                           and math.hypot(st.pos[0] - w[0], st.pos[1] - w[1]) < 0.3 and abs(st.ground - w[2]) < 0.3), None)
+                out.append({"id": f"{p.uid}:{k}", "pos": [round(float(v), 4) for v in w],
+                            "heading": round(turn + math.radians(deg), 4), "host": host, "host_uid": p.uid,
+                            "name": name, "robot": on})
+        return out
+
+    def anchor(self, aid: str, exclude: str | None = None) -> dict | None:
+        return next((a for a in self.anchors(exclude) if a["id"] == aid), None)
+
+    def anchor_at(self, x: float, y: float, exclude: str | None = None) -> dict | None:
+        """The free anchor point nearest (x, y), if one is within ANCHOR_SNAP."""
+        best, bd = None, self.ANCHOR_SNAP
+        for a in self.anchors(exclude):
+            dd = math.hypot(a["pos"][0] - x, a["pos"][1] - y)
+            if a["robot"] is None and dd < bd:
+                best, bd = a, dd
+        return best
+
+    def anchor_on_ray(self, p0, d, exclude: str | None = None, before: float | None = None) -> dict | None:
+        """The free anchor point a pointer's ray passes closest to (within a hand's width, more
+        when far off), if nothing solid is in front of it."""
+        p0, d = np.asarray(p0, float), np.asarray(d, float) / np.linalg.norm(d)
+        best, bd = None, None
+        for a in self.anchors(exclude):
+            if a["robot"] is not None:
+                continue
+            v = np.asarray(a["pos"]) - p0
+            t = float(v @ d)
+            if t <= 0 or (before is not None and t > before + 0.4):
+                continue
+            off = float(np.linalg.norm(v - t * d))
+            if off < max(0.3, 0.035 * t) and (bd is None or off < bd):
+                best, bd = a, off
+        return best
+
+    def no_anchor_reason(self) -> str:
+        if not any(catalog.ANCHORS.get(p.item) for p in self.placed):
+            return "in space a robot is fixed to a spacecraft: add one from Space in the library, then drop the robot on one of its anchor points"
+        if not any(a["robot"] is None for a in self.anchors()):
+            return "every anchor point is taken: add another spacecraft for more"
+        return "in space a robot goes on an anchor point: drop it on one of the glowing rings"
+
     def robot_spot(self, robot: str, x: float, y: float, yaw: float = 0.0, exclude: str | None = None) -> dict:
         """Whether a robot on its own (no table) can stand with its base at world (x, y), turned
         yaw, on whatever is there: the floor, a table or a piece of furniture. Returns valid,
         reason, ground (the height of what it stands on, m) and surface (what that is, in words).
         A robot that stands on its own feet or wheels, or a big floor arm, needs the floor."""
+        anchor = None
+        if self.space:                 # in orbit: only on a spacecraft's anchor point
+            if WS.ROBOTS[robot].get("humanoid") or WS.ROBOTS[robot].get("mobile") or WS.ROBOTS[robot].get("legged"):
+                return {"pos": [round(float(x), 4), round(float(y), 4)], "yaw": yaw, "valid": False, "ground": 0.0,
+                        "surface": "", "reason": f"the {WS.ROBOTS[robot]['name']} walks or rolls, which takes gravity: in space, pick an arm"}
+            anchor = self.anchor_at(x, y, exclude)
+            if anchor is None:
+                return {"pos": [round(float(x), 4), round(float(y), 4)], "yaw": yaw, "valid": False, "ground": 0.0,
+                        "surface": "", "reason": self.no_anchor_reason()}
+            x, y = anchor["pos"][0], anchor["pos"][1]
         probe = W.Station("probe", robot, (float(x), float(y)), float(yaw), kind="bare")
         out = {"pos": [round(float(x), 4), round(float(y), 4)], "yaw": yaw, "valid": False, "reason": "",
                "ground": 0.0, "surface": "the floor"}
+        if anchor is not None:
+            out["anchor"] = anchor["id"]
         pts = []
         c, s_ = math.cos(yaw), math.sin(yaw)
         for (fx, fy), hx, hy in probe.foot():
             for a in (-1, -0.5, 0, 0.5, 1):
                 for b in (-1, -0.5, 0, 0.5, 1):
                     pts.append(probe.to_world(fx + c * a * hx - s_ * b * hy, fy + s_ * a * hx + c * b * hy)[:2])
-        if any(max(abs(px), abs(py)) > W.FLOOR_HALF for px, py in pts):
+        if any(max(abs(px), abs(py)) > self.floor_half for px, py in pts):
             return {**out, "reason": "off the floor"}
         for o in self.stations:
             if o.uid == exclude:
@@ -1681,13 +1769,13 @@ class PlaygroundSim(Sim):
             if any(o.near_base(px, py) for px, py in pts) or any(probe.near_base(*o.to_world(*b)[:2]) for b in o.bases()):
                 return {**out, "reason": f"too close to {o.name or o.uid}"}
         skip = set(self.robot_bodies) | {b for v in self.stand_bodies.values() for b in v}
-        top = 3.0
+        top = 3.0 if anchor is None else anchor["pos"][2] + 1.0
         zs, owners = [], set()
         with self.lock:
             for px, py in pts:
                 dist, excl, gone = None, -1, 0.0
                 for _ in range(40):           # on through robots and their stands
-                    d_, body = self._ray((px, py, top - gone), (0, 0, -1.0), excl)
+                    d_, body = self._ray((px, py, top - gone), (0, 0, -1.0), excl, solid=anchor is not None)
                     if d_ is None:
                         dist = None
                         break
@@ -1707,11 +1795,17 @@ class PlaygroundSim(Sim):
             if k == "object" and self.find(u) and not catalog.item(self.find(u).item)["fixed"]:
                 return {**out, "reason": f"the {catalog.item(self.find(u).item)['label'].lower()} is where the robot would stand: move it first"}
         ground = max(zs)
+        if anchor is not None:       # on the spacecraft's fitting, however the ray fell on its hull
+            ground = max(ground, anchor["pos"][2])
         on = sorted({catalog.item(self.find(u).item)["label"].lower() for k, u in owners if k == "object" and self.find(u)}
                     | {f"the table of {self.station(u).name}" for k, u in owners if k == "table" and self.station(u)})
         surface = "the floor" if ground < 0.01 else (("the " + on[0] if not on[0].startswith("the ") else on[0])
                                                      if len(on) == 1 else "furniture")
+        if anchor is not None:
+            surface = f"the {anchor['host'].lower()}'s {anchor['name']}"
         out.update(ground=round(float(ground), 4) if ground >= 0.01 else 0.0, surface=surface)
+        if probe.standing and anchor is not None:
+            return {**out, "reason": f"the {WS.ROBOTS[robot]['name']} stands on a factory floor: in space, pick an arm that mounts on a fitting"}
         if probe.standing and ground >= 0.02:
             return {**out, "reason": f"the {WS.ROBOTS[robot]['name']} stands on the floor"}
         for p in self.placed:          # loose things lying where the base would go
@@ -1725,6 +1819,11 @@ class PlaygroundSim(Sim):
     def _robot_spot_ok(self, st: W.Station):
         """Raise if a station's robot (as it is now set) stands where it can't: on another
         station, on furniture, on objects, or off the floor."""
+        if self.space and st.bare:
+            x, y, _ = st.to_world(*st.robot_xy)
+            a = self.anchor_at(x, y, st.uid)
+            if a is None or math.hypot(a["pos"][0] - x, a["pos"][1] - y) > 0.02:
+                raise RobotError("in space a robot stays on its anchor point: drag it onto another one to move it")
         pts = []
         for (fx, fy), hx, hy in st.foot():
             for a in (-1, 0, 1):
@@ -1734,7 +1833,7 @@ class PlaygroundSim(Sim):
         for o in self.stations:
             if o.uid != st.uid and any(o.claims(px, py, 0.1) for px, py in pts):
                 raise RobotError(f"too close to {o.name or o.uid}")
-        if any(max(abs(px), abs(py)) > W.FLOOR_HALF + 0.4 for px, py in pts):
+        if any(max(abs(px), abs(py)) > self.floor_half + 0.4 for px, py in pts):
             raise RobotError("off the floor")
         on = st.robot_side() == "on"
         for p in self.placed:
@@ -1781,6 +1880,9 @@ class PlaygroundSim(Sim):
             robot = own.robot if own else "franka"
         if kind == "bare":            # a robot on its own: on whatever is there
             return self.robot_spot(robot, x, y, yaw, exclude)
+        if self.space and own is None:
+            return {"pos": [round(x, 4), round(y, 4)], "yaw": yaw, "valid": False,
+                    "reason": "no tables in space: use Add robot and fix it to a spacecraft's anchor point"}
         probe = W.Station("probe", robot, (x, y), yaw, kind=kind, open_cell=bool(own and own.open_cell))
         if own is not None and own.robot == robot:    # its robot where it has been put
             probe.robot_at, probe.robot_turn, probe.robot_z = own.robot_at, own.robot_turn, own.robot_z
@@ -1798,7 +1900,7 @@ class PlaygroundSim(Sim):
                 if probe.claims(p.pos[0], p.pos[1], max(fx, fy) / 2):
                     return {"pos": [round(x, 4), round(y, 4)], "yaw": yaw, "valid": False,
                             "reason": "furniture is in the way"}
-        if max(abs(x), abs(y)) > W.FLOOR_HALF:
+        if max(abs(x), abs(y)) > self.floor_half:
             return {"pos": [round(x, 4), round(y, 4)], "yaw": yaw, "valid": False, "reason": "off the floor"}
         return {"pos": [round(x, 4), round(y, 4)], "yaw": yaw, "valid": True, "reason": ""}
 
@@ -1834,6 +1936,22 @@ class PlaygroundSim(Sim):
 
     def _probe_bare(self, p0, d, yaw, exclude, robot) -> dict:
         dist, _, _ = self._ray_past_robots(p0, d)
+        if self.space:      # in orbit: onto the anchor point under the pointer, facing its way
+            a = self.anchor_on_ray(p0, d, exclude, dist)
+            if a is not None:
+                # a new robot: the anchor's heading, turned by R as it is placed; one being moved: the anchor's
+                out = self.robot_spot(robot, a["pos"][0], a["pos"][1], a["heading"] + (yaw if exclude is None else 0.0), exclude)
+                g = out.get("ground", a["pos"][2])
+                col = [0.25, 0.55, 1.0] if out["valid"] else [1.0, 0.3, 0.25]
+                self.overlay = [{"type": "cylinder", "size": [0.14, 0.003, 0], "pos": [a["pos"][0], a["pos"][1], g + 0.004],
+                                 "yaw": 0.0, "rgba": [*col, 0.55]},
+                                {"type": "cylinder", "size": [0.09, 0.35, 0], "pos": [a["pos"][0], a["pos"][1], g + 0.35],
+                                 "yaw": 0.0, "rgba": [*col, 0.25]}]
+                return out
+            self.overlay = []
+            if WS.ROBOTS[robot].get("humanoid") or WS.ROBOTS[robot].get("mobile") or WS.ROBOTS[robot].get("legged"):
+                return self.robot_spot(robot, 0.0, 0.0, yaw, exclude)
+            return {"valid": False, "reason": self.no_anchor_reason()}
         if dist is None:
             if d[2] >= -1e-6:
                 self.overlay = []
@@ -2056,11 +2174,14 @@ class PlaygroundSim(Sim):
         self.view.lookat[:] = target
 
     # ---------------------------------------------------- picking, placing
-    def _ray(self, p0, d, exclude_body=-1):
+    def _ray(self, p0, d, exclude_body=-1, solid=False):
+        """The first thing a ray meets: (distance or None, body). solid: what can be touched too
+        (collision shapes, MuJoCo's group 3), for where something rests on a big hollow spacecraft."""
         gid = np.zeros(1, np.int32)
+        groups = np.array([1, 1, 1, int(solid), 0, 0], np.uint8)
         with self.lock:
             dist = mujoco.mj_ray(self.m, self.d, np.asarray(p0, float), np.asarray(d, float),
-                                 np.array([1, 1, 1, 0, 0, 0], np.uint8), 1, exclude_body, gid)
+                                 groups, 1, exclude_body, gid)
             body = int(self.m.geom_bodyid[gid[0]]) if dist >= 0 else -1
             # the excluded object's other parts (a lid, a door) don't count either
             own = getattr(self, "body_uid", {}).get(exclude_body)
@@ -2068,7 +2189,7 @@ class PlaygroundSim(Sim):
             while own is not None and dist >= 0 and self.body_uid.get(body) == own:
                 skipped += dist + 1e-4
                 dist = mujoco.mj_ray(self.m, self.d, np.asarray(p0, float) + skipped * np.asarray(d, float),
-                                     np.asarray(d, float), np.array([1, 1, 1, 0, 0, 0], np.uint8), 1, body, gid)
+                                     np.asarray(d, float), groups, 1, body, gid)
                 body = int(self.m.geom_bodyid[gid[0]]) if dist >= 0 else -1
             if dist >= 0:
                 dist += skipped
@@ -2101,6 +2222,10 @@ class PlaygroundSim(Sim):
     def pick(self, u, v) -> dict:
         p0, d = self.pixel_ray(u, v)
         dist, body = self._ray(p0, d)
+        if self.space and self.scene_mode == "free":      # a free anchor point: add a robot there
+            a = self.anchor_on_ray(p0, d, None, dist)
+            if a is not None:
+                return {"kind": "anchor", "anchor": a["id"], "point": a["pos"], "host": a["host"], "name": a["name"]}
         if dist is None:
             return {"kind": "none"}
         kind, uid = self._owner(body)
@@ -2219,7 +2344,7 @@ class PlaygroundSim(Sim):
                 with self.lock:
                     c = self.d.xpos[self.m.body(f"obj_{uid}").id]
                 hit = np.array([c[0], c[1], hit[2]])
-        if abs(hit[0]) > W.FLOOR_HALF + 1.0 or abs(hit[1]) > W.FLOOR_HALF + 1.0:
+        if abs(hit[0]) > self.floor_half + 1.0 or abs(hit[1]) > self.floor_half + 1.0:
             return {"valid": False, "reason": "off the floor"}
         rot = None
         if exclude_uid:                 # a moved object keeps how it's turned

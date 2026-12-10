@@ -119,6 +119,21 @@ def load(path: pathlib.Path, spec: dict):
     sc = trimesh.load(path, force="scene")
     geos = [g for g in sc.dump(concatenate=False) if isinstance(g, trimesh.Trimesh) and len(g.faces)]
     R = _rot(spec)
+    # More model files that belong to it, each turned about its hinge (a line along x through
+    # (y, z), in the model's own units once turned z up): the Shuttle's payload bay doors, open.
+    for part in spec.get("parts", []):
+        y0, z0 = part["hinge"]
+        a = np.radians(part["deg"])
+        H = np.eye(4)
+        H[:3, :3] = R.T @ trimesh.transformations.rotation_matrix(a, [1, 0, 0])[:3, :3] @ R
+        piv = R.T @ np.array([0.0, y0, z0])
+        H[:3, 3] = piv - H[:3, :3] @ piv
+        ps = trimesh.load(fetch(spec["folder"], part["file"]), force="scene")
+        for g in ps.dump(concatenate=False):
+            if isinstance(g, trimesh.Trimesh) and len(g.faces):
+                g = g.copy()
+                g.apply_transform(H)
+                geos.append(g)
     V = np.vstack([g.vertices for g in geos]) @ R.T
     lo, hi = V.min(0), V.max(0)
     ext = hi - lo
@@ -159,22 +174,59 @@ def _decimate(V, F, target):
         return V, F
 
 
+def _surface_cells(mesh: trimesh.Trimesh, cell, depth: float = 0.03) -> list:
+    """A surface as small convex pieces: the mesh's surface sampled densely, cut into columns
+    cell[0] x cell[1] m (on a grid offset half a cell, so a fitting on a whole metre sits in a
+    column's middle), each column's points and the same 3 cm lower as one hull. A floor or a
+    curved trough comes out true to within a centimetre, where CoACD's pieces of a whole big
+    spacecraft would round it off by 10-20 cm."""
+    pts, _ = trimesh.sample.sample_surface(mesh, max(20000, int(mesh.area * 6000)), seed=1)
+    cx, cy = cell
+    ix, iy = np.floor(pts[:, 0] / cx - 0.5), np.floor(pts[:, 1] / cy - 0.5)
+    out = []
+    for i in np.unique(ix):
+        si = ix == i
+        for j in np.unique(iy[si]):
+            P = pts[si][iy[si] == j]
+            if len(P) < 8:
+                continue
+            try:
+                h = trimesh.convex.convex_hull(np.vstack([P, P - [0.0, 0.0, depth]]))
+            except Exception:  # noqa: BLE001      flat in a way qhull can't take
+                continue
+            if h.volume > 1e-9:
+                out.append(h)
+    return out
+
+
 def pieces(mesh: trimesh.Trimesh, spec: dict) -> list:
     """Collision: one hull for a compact object, else CoACD's convex pieces (kept inside the
-    object's own box)."""
+    object's own box). A spacecraft robots are fixed to (spec "fine"): the part of it where
+    they and their tools sit (a box, in m) as small columns that follow its surface exactly
+    (_surface_cells), and CoACD's pieces for the rest."""
     if spec.get("collision") == "hull":
         return [mesh.convex_hull]
+    fine = []
+    if spec.get("fine"):
+        lo, hi = np.array(spec["fine"]["lo"]), np.array(spec["fine"]["hi"])
+        c = mesh.triangles_center
+        inside = np.all((c > lo) & (c < hi), axis=1)
+        fine = _surface_cells(mesh.submesh([np.where(inside)[0]], append=True), spec["fine"]["cell"])
+        mesh = mesh.submesh([np.where(~inside)[0]], append=True)
     import coacd
     coacd.set_log_level("error")
-    th, mx = spec.get("coacd", [0.06, 32])
+    # (threshold, most pieces, and for a big hollow one like the Shuttle's payload bay, a finer
+    # remeshing grid than CoACD's 50, so the bay's walls stay as thin as they are)
+    th, mx, *res = spec.get("coacd", [0.06, 32])
     lo, hi = mesh.bounds
     out = []
+    kw = {"preprocess_mode": "on", "preprocess_resolution": res[0]} if res else {"preprocess_mode": "auto"}
     for v, f in coacd.run_coacd(coacd.Mesh(mesh.vertices, mesh.faces), threshold=th, max_convex_hull=mx,
-                                preprocess_mode="auto", seed=1):
+                                seed=1, **kw):
         h = trimesh.Trimesh(np.clip(v, lo, hi), f).convex_hull
         if len(h.faces) >= 4 and h.volume > 1e-12:
             out.append(h)
-    return out or [mesh.convex_hull]
+    return fine + (out or [mesh.convex_hull])
 
 
 def build(spec: dict) -> dict:

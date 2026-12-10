@@ -465,6 +465,7 @@ body.fixed .tl{top:12px}
 body.rotating #axisGuide{display:block}
 body.rotating .tl{left:108px}
 #view.ringhover{cursor:grab}
+#view.anchorhover{cursor:pointer}
 /* the right panel's Data tab: the robot's readings, as in the robot cell viewer */
 #datapane{flex:1;display:none;flex-direction:column;gap:12px;min-height:0;overflow:auto;padding:14px 16px}
 body.dataing #datapane{display:flex}
@@ -1383,6 +1384,10 @@ view.addEventListener('mousedown', async (e) => {
 });
 window.addEventListener('mousemove', (e) => {
   if (S.placing && e.target === view && !drag) probeStation(uv(e));
+  if (S.scene && S.scene.space && window.V3 && window.V3.anchorAt && !drag) {      // a free anchor point under the pointer glows
+    const a = e.target === view && !S.watch ? window.V3.anchorAt(e.clientX, e.clientY) : null;
+    window.V3.setAnchorHot(a); view.classList.toggle('anchorhover', !!a && !S.placing);
+  }
   if (S.armed && e.target === view) probe(S.armed, uv(e));
   if (!drag && window.V3 && document.body.classList.contains('rotating') && e.target === view) {
     const k = window.V3.gizmoHit(e.clientX, e.clientY) || null;
@@ -1471,6 +1476,9 @@ window.addEventListener('mouseup', async (e) => {
   }
   if (S.placing) { await placeStation(p); return; }
   if (S.armed) { const id = S.armed; S.armed = null; probeNext = null; S.dropping = true; markArmed(); hideTag(); $('libhint').textContent = LIBHINT; await place(id, p); return; }
+  // Space mode: a click on a spacecraft's free anchor point picks a robot to fix there.
+  const anc = S.scene && S.scene.space && !S.watch && window.V3 && window.V3.anchorAt && window.V3.anchorAt(e.clientX, e.clientY);
+  if (anc) { S.sel = null; render(); openPicker('add', null, 'bottom', anc); return; }
   // An object: its card opens at once, from what the 3D view shows under the pointer. The server's
   // pick below still has the last word (and tells the server what's selected).
   const loc = S.scene && S.scene.mode === 'free' && window.V3 && window.V3.pickBody && window.V3.pickBody(e.clientX, e.clientY);
@@ -1480,6 +1488,7 @@ window.addEventListener('mouseup', async (e) => {
   const locBot = loc && !locObj && !S.watch && (S.scene.robots || []).find(r => (r.bodies || []).includes(loc.body));
   if (locBot) { S.sel = 'robot'; S.robotEdit = locBot.id; S.sideTab = 'chat'; render(); }
   const hit = await api('/pg/pick', {u: p.u, v: p.v});
+  if (hit.kind === 'anchor' && !S.watch) { S.sel = null; render(); openPicker('add', null, 'bottom', hit.anchor); return; }
   S.sel = hit.kind === 'robot' || hit.station ? 'robot' : hit.kind === 'object' ? hit.uid : null;   // empty floor: nothing selected
   // a click on the robot itself (not its table) opens its card: what it is, Move and Rotate
   S.robotEdit = hit.kind === 'robot' && S.scene && S.scene.mode === 'free' && !S.watch ? hit.station : null;
@@ -1919,6 +1928,7 @@ document.addEventListener('mousedown', (e) => { if (S.menu && !e.target.closest(
 window.addEventListener('resize', () => closeStMenu());
 // The picker: one card per robot. "Add to lab" then click the floor to place its station.
 async function openAdd() {
+  if (S.scene && S.scene.space) { toast('No tables in space: use Add robot and fix it to a spacecraft’s anchor point'); return; }
   // Locked only because physics plays: pause it while a station is chosen and placed (as + Objects
   // does), and play again after placing, or on closing without placing. Other locks stay locks.
   const playingOnly = !!(S.scene && S.scene.locked && /while playing/.test(S.scene.locked));   // the server's _locked
@@ -2119,7 +2129,7 @@ const SOON_ROBOTS = [
   document.body.appendChild(d);
   const u = document.createElement('div'); u.id = 'utoast'; u.hidden = true; u.setAttribute('role', 'status'); $('stage').appendChild(u);
 })();
-function openPicker(mode, uid, from) {
+function openPicker(mode, uid, from, anchor) {
   const sc = S.scene; if (!sc || sc.mode !== 'free' || S.watch || !S.cat) return;
   if (runLock(sc)) { toast(runLock(sc)); return; }
   if (S.placing) cancelPlacing();
@@ -2128,13 +2138,20 @@ function openPicker(mode, uid, from) {
   const robots = S.cat.robots || [];
   const cur = st ? st.robot : null;
   const first = robots.find(r => r.id !== cur) || robots[0];
-  S.pick = {mode, uid: st && st.id, sel: first && first.id, kind: 'bare', from: from || ''};
+  const space = !!sc.space && mode === 'add';     // in orbit: only arms, onto an anchor point
+  const no = (r) => r.id === cur || (space && r.no_space);
+  const first2 = space ? robots.find(r => !no(r)) : first;
+  S.pick = {mode, uid: st && st.id, sel: first2 && first2.id, kind: 'bare', from: from || '', anchor: anchor || null};
   const n = (sc.robots || []).length + 1;
   $('rpk').innerHTML = `${mode === 'add' ? '<span class="caret"></span>' : ''}<div class="ph"><div><h3 id="rpkTitle">${mode === 'add' ? 'Add a robot' : 'Swap ' + esc(st.name)}</h3>
-    <p>${mode === 'add' ? 'Pick a robot, then drop it on the floor, a table or furniture.' : 'Replace the arm. It keeps its spot, its table and whatever is on it.'}</p></div>
+    <p>${mode !== 'add' ? 'Replace the arm. It keeps its spot, its table and whatever is on it.'
+      : anchor ? 'Pick an arm to fix to the anchor point you clicked.'
+      : space ? 'Pick an arm, then drop it on a glowing anchor point on a spacecraft.'
+      : 'Pick a robot, then drop it on the floor, a table or furniture.'}</p></div>
     <button class="x" aria-label="Close">✕</button></div>
-    <div class="grid" role="radiogroup" aria-label="Robots">${robots.map(r => `<button class="ri" role="radio" data-r="${esc(r.id)}" aria-checked="false" ${r.id === cur ? 'disabled' : ''}>
-      ${r.id === cur ? '<span class="tag">Current</span>' : ''}<span class="ck">✓</span><span class="th"><img src="${ROBOT_IMG(r.id)}" alt=""></span>
+    <div class="grid" role="radiogroup" aria-label="Robots">${robots.map(r => `<button class="ri" role="radio" data-r="${esc(r.id)}" aria-checked="false" ${no(r) ? 'disabled' : ''}
+      ${space && r.no_space ? 'title="Walks, rolls or stands on a factory floor: not for space"' : ''}>
+      ${r.id === cur ? '<span class="tag">Current</span>' : space && r.no_space ? '<span class="tag">Needs gravity</span>' : ''}<span class="ck">✓</span><span class="th"><img src="${ROBOT_IMG(r.id)}" alt=""></span>
       <span class="nm">${esc(r.label)}</span><span class="sp">${r.joints} joints · ${esc(r.gripper)}</span></button>`).join('')}
       ${SOON_ROBOTS.map(r => `<button class="ri soon" disabled aria-disabled="true"><span class="tag">Coming soon</span><span class="th"><span style="color:#C3C8D0;font-size:34px">◌</span></span>
       <span class="nm">${esc(r.label)}</span><span class="sp">${esc(r.joints)} · ${esc(r.gripper)}</span></button>`).join('')}</div>
@@ -2198,6 +2215,7 @@ async function pickerGo() {
   closePicker();
   if (runLock(S.scene)) { toast(runLock(S.scene)); return; }
   await holdPhysics();
+  if (p.mode === 'add' && p.anchor) { await addOnAnchor(p.sel, p.anchor); return; }
   if (p.mode === 'add') { startPlacing(p.sel, p.kind); return; }
   const st = (S.scene.robots || []).find(r => r.id === p.uid); if (!st) { resumePhysics(); return; }
   const from = st.robot, to = p.sel;
@@ -2213,6 +2231,18 @@ async function pickerGo() {
     await resumePhysics();
     if (!b.ok) toast(b.error || "Couldn't undo it"); refresh();
   });
+}
+// Space mode: a robot straight onto the anchor point that was clicked.
+async function addOnAnchor(robot, anchor) {
+  if (window.V3) window.V3.hold();
+  let r;
+  try { r = await api('/pg/station/add', {robot, kind: 'bare', anchor}); }
+  finally { if (window.V3) { window.V3.give(r && r.scene3d); window.V3.setAnchorHot(null); } }
+  if (!r.ok) { toast(r.error || "Can't go there"); resumePhysics(); return; }
+  S.sel = 'robot';
+  const playing = S.resumeAfter && resumePhysics();
+  await refresh(); setSideTab('chat'); $('task').focus();
+  if (playing) { await playing; refresh(); }
 }
 function undoToast(msg, undo) {
   const u = $('utoast'); u.innerHTML = `<span>${esc(msg)}</span><button>Undo</button>`; u.hidden = false;
@@ -2257,7 +2287,8 @@ function startPlacing(robot, kind = 'table', task = '', free = false) {
   closeAdd(); S.placing = robot; S.placeKind = kind; S.placeTask = task; S.placeFree = !!free; S.placeYaw = 0; S.armed = null; markArmed();
   api('/pg/camera', {preset: 'lab'});
   const lab = ((S.cat.robots || []).find(x => x.id === robot) || {}).label || 'the robot';
-  $('hintTag').textContent = kind === 'bare' ? `Click where the ${lab} should stand: the floor, a table or furniture. R turns it, Esc cancels.`
+  $('hintTag').textContent = kind === 'bare' && S.scene && S.scene.space ? `Click a glowing anchor point on a spacecraft to fix the ${lab} there. R turns it, Esc cancels.`
+    : kind === 'bare' ? `Click where the ${lab} should stand: the floor, a table or furniture. R turns it, Esc cancels.`
     : kind !== 'table' ? `Click the floor to place the ${kind === 'libero' ? 'LIBERO room' : kind.startsWith('wetrobo') ? STATION_KINDS[kind].label : STATION_KINDS[kind].label.toLowerCase()} with the ${lab}. R turns it, Esc cancels.`
     : `Click the floor to place the ${lab}. R turns it, Esc cancels.`;
 }

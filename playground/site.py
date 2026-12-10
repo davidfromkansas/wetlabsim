@@ -487,7 +487,8 @@ SPACE_NOTE = """
 
 This site is in low Earth orbit (Space mode). There is no gravity and no air. Nothing rests on
 a surface by its own weight: an object you let go of keeps the speed and spin it had, and a
-bump sends it drifting away until it hits something. The robot's base is bolted down. Move
+bump sends it drifting away until it hits something. The robot's base is fixed to an anchor
+fitting on a spacecraft, so the robot doesn't drift. Move
 slowly near loose objects, and hold what you carry until it is where you want it.
 """
 
@@ -499,7 +500,7 @@ def site_sheet(placed: list[W.Placed], station: W.Station | None = None,
     A robot the user has moved, turned or raised apart from its table (Station.moved) gets
     the same sheet with its table worked out from where it is now."""
     station = station or W.default_stations()[0]
-    text = _site_sheet(station)
+    text = _bare_sheet(station, space=True) if space and station.bare else _site_sheet(station)
     if station.robot in W.TWO_SIDE_CAMS and not station.libero:
         text = _with_right_camera(text)
     if space:          # Space mode (settings.is_space): what any owner of a robot in orbit knows
@@ -522,7 +523,7 @@ def _with_right_camera(text: str) -> str:
                   lambda x: f"{_COUNT[_COUNT.index(x.group(1)) + 1]} {x.group(2) or ''}cameras", text, count=1)
 
 
-def _bare_sheet(station: W.Station) -> str:
+def _bare_sheet(station: W.Station, space: bool = False) -> str:
     """The sheet of a robot put down on its own, with no table: how high it stands and on
     what kind of mount. It names nothing around it (what it stands on included): the agent
     finds that with its cameras."""
@@ -542,7 +543,13 @@ def _bare_sheet(station: W.Station) -> str:
         how = f"on a flat surface {g * 100:.1f} cm above the floor."
     else:
         how = "on the floor."
+    above = "at its anchor fitting" if space else f"{mz * 100:.1f} cm above the floor"
+    if space:          # in orbit: on a spacecraft's fitting, and no floor anywhere
+        how = "on an anchor fitting on a spacecraft's structure, in orbit."
     def surf(z0: float) -> str:     # the surface and the floor, in a frame whose origin is z0 above the floor
+        if space:
+            return (f"The fitting it is fixed to is the plane z = {_fmt(g - z0)}; the structure around it, "
+                    "find with the cameras. There is no floor.")
         if g >= STAND_FLOOR:
             return (f"The surface it stands on is the plane z = {_fmt(g - z0)}; how far it reaches, find with "
                     f"the cameras. The floor is the plane z = {_fmt(-z0)}.")
@@ -589,7 +596,7 @@ def _bare_sheet(station: W.Station) -> str:
         hd = WS.FR3_DUO_ORIGIN_HEIGHT
         fmt = lambda q: "[" + ", ".join(f"{v:g}" for v in q) + "]"
         text = FR3_DUO_TEMPLATE.format(origin_cm=hd * 1000, table_line=surf(mz + hd), mounting="that stands " + how,
-                                       origin_at=f"its mount ({mz * 100:.1f} cm above the floor)", across="",
+                                       origin_at=f"its mount ({above})", across="",
                                        ready_l=fmt(WS.FR3_DUO_READY["left"]), ready_r=fmt(WS.FR3_DUO_READY["right"]))
         return text.replace("looking forward and\n  down at the table", "looking forward and\n  down")
     if station.floor_arm:
@@ -597,7 +604,7 @@ def _bare_sheet(station: W.Station) -> str:
                                          robot_name=P["name"], tool=TOOL[station.robot], hand=HAND[station.robot],
                                          ready=ready)
     text = TEMPLATE.format(robot_name=P["name"], mounting="mounted upright on its base flange, " + how,
-                           origin_at=f"{mz * 100:.1f} cm above the floor", across="", table_line=surf(mz),
+                           origin_at=above, across="", table_line=surf(mz),
                            tool=TOOL[station.robot], hand=HAND[station.robot], ready=ready)
     return text.replace("looking down at the table", "looking down in front of\n  the robot")
 
