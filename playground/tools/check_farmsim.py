@@ -43,12 +43,15 @@ def _drive(m, d, j, target, sec=2.0):
     lever = 1.0 if int(m.jnt_type[j]) == int(mujoco.mjtJoint.mjJNT_SLIDE) else max(0.05, float(np.linalg.norm(d.xipos[b] - d.xanchor[j])))
     span = m.jnt_range[j][1] - m.jnt_range[j][0]
     kp, kd = 400 * M * lever ** 2, 40 * M * lever ** 2
+    k = float(np.ravel(m.jnt_stiffness[j])[0])
     best = d.qpos[a]
     for _ in range(int(sec / m.opt.timestep)):
         d.qfrc_applied[:] = 0
         e = target - d.qpos[a]        # (a hand also pushes past the joint's own friction)
+        # (and against the part's own return spring, as its asset's drive states it: a pallet jack's
+        # handle springs back upright, but a hand still pulls it down)
         d.qfrc_applied[v] = kp * np.clip(e, -0.2 * span, 0.2 * span) - kd * d.qvel[v] + d.qfrc_bias[v] \
-            + 1.5 * m.dof_frictionloss[v] * np.tanh(e / 0.01)
+            + 1.5 * m.dof_frictionloss[v] * np.tanh(e / 0.01) + k * (d.qpos[a] - m.qpos_spring[a])
         mujoco.mj_step(m, d)
         if abs(d.qpos[a] - target) < abs(best - target):
             best = d.qpos[a]

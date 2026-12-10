@@ -42,3 +42,36 @@ def test_item_works(item):
     _need(item)
     r = check(item)
     assert r["ok"], r.get("why")
+
+
+def test_farm_scene_builds_whole():
+    """Add station's Farm scene puts down every robot, piece of furniture and object it lists,
+    each robot with its task, and nothing falls through the floor or flies off."""
+    import mujoco
+    import numpy as np
+
+    from playground import scenegen as G
+    from playground.sim import PlaygroundSim
+    lay = G.PRESETS["farm"]
+    for it in {"table_packing", *(o["item"] for o in lay["furniture"] + lay["objects"])}:
+        _need(it)
+
+    class _Sess:
+        def __init__(self):
+            self.unsent = {}
+    sim = PlaygroundSim(stations=[])
+    sess = _Sess()
+    b = G.Build(sim, sess, "", G.preset_pick("farm"), "", False, preset="farm")
+    b._run()
+    assert b.phase == "done", b.error
+    assert b.skipped == []
+    assert len(sim.stations) == len(lay["stations"]) == 4
+    assert len(b.objects) == len(lay["furniture"]) + len(lay["objects"])
+    assert sorted(v["task"] for v in sess.unsent.values()) == sorted(s["task"] for s in lay["stations"])
+    m, d = sim.m, sim.d
+    mujoco.mj_step(m, d, 3000)
+    assert np.all(np.isfinite(d.qpos))
+    loose = [i for i in range(m.nbody) if m.body(i).name.startswith("obj_")]
+    assert d.xpos[loose][:, 2].min() > -0.05
+    assert np.abs(d.xpos[loose][:, :2]).max() < 9.0
+    sim.stop_threads()

@@ -1967,7 +1967,10 @@ function drawStarter() {
     <button class="primary" data-preset="factory">Add to lab</button></div></div>
     <div class="tcard"><img src="/pg/static/scene_car.jpg" alt="Eight robots building a car"><div class="rx"><div><b>Car assembly scene</b><div class="small">A car body with a 220 kg Comau arm that lifts the hood on by vacuum, a FANUC arm, and benches for brakes, engine parts, electrics and tools, and a wheeled humanoid that drives to the car. Eight robots, each with a task ready.</div></div>
     <div class="tags"><span class="tag">8 robots · Comau N-220, FANUC CRX-30iA, FR3 Duo, Franka, ALOHA, G1, UR5e, RB-Y1</span></div>
-    <button class="primary" data-preset="car">Add to lab</button></div></div>`;
+    <button class="primary" data-preset="car">Add to lab</button></div></div>
+    <div class="tcard"><img src="/pg/static/scene_farm.jpg" alt="Four robots packing a farm's harvest"><div class="rx"><div><b>Farm scene</b><div class="small">A farm packhouse: a harvest belt conveyor, packing tables, vine trellises, a hydroponic table and crates of produce.</div></div>
+    <div class="tags"><span class="tag">4 robots · Franka, UR5e</span></div>
+    <button class="primary" data-preset="farm">Add to lab</button></div></div>`;
   $('rcards').querySelectorAll('button[data-r]').forEach(b => b.onclick = () => startPlacing(b.dataset.r, b.dataset.kind || 'table'));
   $('rcards').querySelectorAll('button[data-preset]').forEach(b => b.onclick = () => { closeAdd(); S.resumeAfter = false; window.sceneGen && window.sceneGen.preset(b.dataset.preset); });
   $('wrFree').onclick = () => amTab('wetrobo_free');

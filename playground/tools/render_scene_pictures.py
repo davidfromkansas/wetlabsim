@@ -1,7 +1,7 @@
 """Render the Add station cards' pictures of the ready-made Factory and Car assembly scenes:
-scene_factory.jpg and scene_car.jpg (560x396, like the other scene cards).
+scene_factory.jpg, scene_car.jpg and scene_farm.jpg (560x396, like the other scene cards).
 
-    MUJOCO_GL=egl python -m playground.tools.render_scene_pictures playground/static
+    MUJOCO_GL=egl python -m playground.tools.render_scene_pictures playground/static [farm ...]
 """
 import sys
 
@@ -11,7 +11,7 @@ from PIL import Image
 from playground import scenegen as G
 from playground.sim import PlaygroundSim
 
-VIEW = {"factory": (12.5, 150.0, -26.0, 0.9), "car": (12.0, 140.0, -30.0, 0.6)}   # distance, azimuth, elevation, look height
+VIEW = {"factory": (12.5, 150.0, -26.0, 0.9), "car": (12.0, 140.0, -30.0, 0.6), "farm": (9.5, 145.0, -30.0, 0.8)}   # distance, azimuth, elevation, look height
 
 
 class _Sess:
@@ -19,7 +19,7 @@ class _Sess:
         self.unsent = {}
 
 
-for name in VIEW:
+for name in sys.argv[2:] or VIEW:
     dist, az, el, high = VIEW[name]
     sim = PlaygroundSim(stations=[])
     b = G.Build(sim, _Sess(), "", G.preset_pick(name), "", False, preset=name)
