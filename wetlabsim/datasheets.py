@@ -23,7 +23,7 @@ DIRS = {"franka": AGENT / "datasheets", "aloha": AGENT / "aloha" / "datasheets",
         "lite3": AGENT / "lite3" / "datasheets", "m20": AGENT / "m20" / "datasheets"}
 # The arms from MuJoCo Menagerie (wetlabsim/menagerie_arms.py): agent/<robot>/datasheets.
 DIRS.update({r: AGENT / r / "datasheets" for r in (
-    "arx_l5", "crx5ia", "rizon4", "rizon4s", "fr3", "fr3_v2", "yam", "gen3", "iiwa14", "koch", "sawyer",
+    "arx_l5", "crx5ia", "crx10ial", "crx10ial_hande", "rizon4", "rizon4s", "fr3", "fr3_v2", "yam", "gen3", "iiwa14", "koch", "sawyer",
     "omy_3m", "so101", "devarm", "vx300s", "wx250s", "wxai", "so100", "lite6", "xarm7", "z1", "ur10e")})
 DIR = DIRS["franka"]
 

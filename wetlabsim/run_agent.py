@@ -122,7 +122,8 @@ STANDARD_KITS = {"franka": "franka_emika_panda", "aloha": "aloha", "fr3_duo": "f
 # The arms from MuJoCo Menagerie: their own model folders, plus the gripper we mount on some.
 from .menagerie_arms import ARMS as _MENAGERIE_ARMS
 STANDARD_KITS.update({r: a["folder"] for r, a in _MENAGERIE_ARMS.items()})
-KIT_GRIPPERS = {r: {"robotiq": "robotiq_2f85", "franka_hand": "franka_hand"}[a["add"]]
+KIT_GRIPPERS = {r: {"robotiq": "robotiq_2f85", "franka_hand": "franka_hand", "rg2": "onrobot_rg2",
+                    "hand_e": "robotiq_hand_e"}[a["add"]]
                 for r, a in _MENAGERIE_ARMS.items() if a.get("add")}
 # Left out of the robot model folder: notes, and for the ALOHA Menagerie's table scene and
 # its MJX patches (the robot only, as for the Franka).
@@ -192,7 +193,7 @@ def prepare_workspace(workspace: pathlib.Path, client: pathlib.Path, robot: str,
         shutil.copytree(ROOT / "wetlabsim" / "assets" / kit, workspace / "robot_model",
                         ignore=shutil.ignore_patterns(*KIT_LEAVE_OUT))
         grip = KIT_GRIPPERS.get(robot)
-        if grip == "robotiq_2f85":
+        if grip in ("robotiq_2f85", "onrobot_rg2", "robotiq_hand_e"):
             shutil.copytree(ROOT / "wetlabsim" / "assets" / grip, workspace / "robot_model" / grip,
                             ignore=shutil.ignore_patterns(*KIT_LEAVE_OUT))
         elif grip == "franka_hand":   # the hand's file and its meshes from the Panda's folder
