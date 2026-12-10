@@ -25,12 +25,15 @@ from concurrent.futures import ProcessPoolExecutor
 
 CONTAINER = re.compile(r"crate|bin\b|bin_|basket|tray|pail|clamshell|tote|wheelbarrow|tiltTruck|tilt_?truck|"
                        r"drum|hopper|box", re.I)
-NOT_CONTAINER = re.compile(r"sign|board|kiosk|terminal|panel|monitor|charger|scanner|printer|fan|light|lamp", re.I)
+# (and the storage box, which starts with its lid shut)
+NOT_CONTAINER = re.compile(r"sign|board|kiosk|terminal|panel|monitor|charger|scanner|printer|fan|light|lamp|storage_box", re.I)
 
 
 # Parts whose own asset makes them (nearly) not move, kept as their maker states: id -> (part, why)
 AS_STATED = {"nv_table_deluxe_packing_a01": ("cuttingwheel", "NVIDIA's own drive damps the paper cutter's wheel "
                                              "hard (5 N m s per degree), so it barely turns, as the asset states"),
+             "nv_refrigerator_a01": ("handle_01", "NVIDIA's own drive damps the fridge's turning handle hard "
+                                     "(1 N m s per degree), so it barely turns, as the asset states"),
              "nv_vehicle_forklift_blue_a01": (("sm_wheel1_", "sm_wheel2_"), "NVIDIA's own drive holds the forklift's "
                                               "two drive wheels (its motor at zero speed, 20 N m s per degree), as the asset states")}
 
