@@ -1,0 +1,110 @@
+<mujoco model="robotiq_hand_e">
+  <compiler angle="radian" meshdir="assets" autolimits="true" />
+  <default>
+    <mesh inertia="shell" />
+    <default class="robotiq_hand_e">
+      <general dyntype="none" biastype="affine" />
+      <default class="visual">
+        <geom type="mesh" contype="0" conaffinity="0" group="2" />
+      </default>
+      <default class="collision">
+        <geom group="3" />
+      </default>
+    </default>
+  </default>
+  <asset>
+    <material name="c0" rgba="0.8 0.81 0.82 1" specular="0.8" shininess="0.7" reflectance="0.1" />
+    <mesh name="base_link_0" file="base_link_0.obj" />
+    <material name="c1" rgba="0.039 0.039 0.039 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_1" file="base_link_1.obj" />
+    <material name="c2" rgba="0.792 0.82 0.933 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_2" file="base_link_2.obj" />
+    <material name="c3" rgba="1 1 1 1" specular="0.5" shininess="0.5" reflectance="0" />
+    <mesh name="base_link_3" file="base_link_3.obj" />
+    <material name="c4" rgba="0.86 0.87 0.87 1" specular="0.8" shininess="0.58" reflectance="0.1" />
+    <mesh name="base_link_4" file="base_link_4.obj" />
+    <material name="c5" rgba="0.91 0.92 0.92 1" specular="0.8" shininess="0.62" reflectance="0.1" />
+    <mesh name="base_link_5" file="base_link_5.obj" />
+    <mesh name="left_finger_0" file="left_finger_0.obj" />
+    <mesh name="left_finger_1" file="left_finger_1.obj" />
+    <mesh name="left_finger_2" file="left_finger_2.obj" />
+    <mesh name="right_finger_0" file="right_finger_0.obj" />
+    <mesh name="right_finger_1" file="right_finger_1.obj" />
+    <mesh name="right_finger_2" file="right_finger_2.obj" />
+    <mesh name="left_fingertip_0" file="left_fingertip_0.obj" />
+    <mesh name="right_fingertip_0" file="right_fingertip_0.obj" />
+    <mesh name="base_link_col_0" file="base_link_col_0.obj" />
+    <mesh name="left_finger_col_0" file="left_finger_col_0.obj" />
+    <mesh name="right_finger_col_0" file="right_finger_col_0.obj" />
+    <mesh name="left_fingertip_col_0" file="left_fingertip_col_0.obj" />
+    <mesh name="left_fingertip_col_1" file="left_fingertip_col_1.obj" />
+    <mesh name="left_fingertip_col_2" file="left_fingertip_col_2.obj" />
+    <mesh name="left_fingertip_col_3" file="left_fingertip_col_3.obj" />
+    <mesh name="right_fingertip_col_0" file="right_fingertip_col_0.obj" />
+    <mesh name="right_fingertip_col_1" file="right_fingertip_col_1.obj" />
+    <mesh name="right_fingertip_col_2" file="right_fingertip_col_2.obj" />
+    <mesh name="right_fingertip_col_3" file="right_fingertip_col_3.obj" />
+  </asset>
+  <worldbody>
+    <body name="base_link" childclass="robotiq_hand_e">
+      <inertial pos="0 0 0.0472" quat="0.707107 0 0.707107 0" mass="0.8633" diaginertia="0.000809344 0.00118429 0.00118429" />
+      <geom class="visual" mesh="base_link_0" material="c0" />
+      <geom class="visual" mesh="base_link_1" material="c1" />
+      <geom class="visual" mesh="base_link_2" material="c2" />
+      <geom class="visual" mesh="base_link_3" material="c3" />
+      <geom class="visual" mesh="base_link_4" material="c4" />
+      <geom class="visual" mesh="base_link_5" material="c5" />
+      <geom class="collision" name="base_link_collision_0" type="mesh" mesh="base_link_col_0" />
+      <body name="left_finger" pos="0 0 0" quat="1 0 0 0">
+        <inertial pos="-0.0141 -0.0139 0.0925" quat="0.5 0.5 0.5 0.5" mass="0.01784" diaginertia="6.82975e-07 3.32044e-06 3.43717e-06" />
+        <joint name="left_finger_joint" type="slide" pos="0 0 0" axis="0 1 0" range="0 0.025" />
+        <geom class="visual" mesh="left_finger_0" material="c0" />
+        <geom class="visual" mesh="left_finger_1" material="c5" />
+        <geom class="visual" mesh="left_finger_2" material="c4" />
+        <geom class="collision" name="left_finger_collision_0" type="mesh" mesh="left_finger_col_0" />
+        <body name="left_fingertip" pos="0 0 0" quat="1 0 0 0">
+          <inertial pos="-0.0041 -0.0271 0.1229" quat="-0.5 0.5 0.5 0.5" mass="0.0201" diaginertia="1.93529e-06 4.12889e-06 5.04994e-06" />
+          <geom class="visual" mesh="left_fingertip_0" material="c0" />
+          <geom class="collision" name="left_fingertip_collision_0" type="mesh" mesh="left_fingertip_col_0" />
+          <geom class="collision" name="left_fingertip_collision_1" type="mesh" mesh="left_fingertip_col_1" />
+          <geom class="collision" name="left_fingertip_collision_2" type="mesh" mesh="left_fingertip_col_2" />
+          <geom class="collision" name="left_fingertip_collision_3" type="mesh" mesh="left_fingertip_col_3" />
+        </body>
+      </body>
+      <body name="right_finger" pos="0 0 0" quat="1 0 0 0">
+        <inertial pos="0.0141 0.0139 0.0925" quat="0.5 0.5 0.5 0.5" mass="0.01784" diaginertia="6.82975e-07 3.32044e-06 3.43717e-06" />
+        <joint name="right_finger_joint" type="slide" pos="0 0 0" axis="0 -1 0" range="0 0.025" />
+        <geom class="visual" mesh="right_finger_0" material="c0" />
+        <geom class="visual" mesh="right_finger_1" material="c5" />
+        <geom class="visual" mesh="right_finger_2" material="c4" />
+        <geom class="collision" name="right_finger_collision_0" type="mesh" mesh="right_finger_col_0" />
+        <body name="right_fingertip" pos="0 0 0" quat="1 0 0 0">
+          <inertial pos="0.0041 0.0271 0.1229" quat="-0.5 0.5 0.5 0.5" mass="0.0201" diaginertia="1.93529e-06 4.12889e-06 5.04994e-06" />
+          <geom class="visual" mesh="right_fingertip_0" material="c0" />
+          <geom class="collision" name="right_fingertip_collision_0" type="mesh" mesh="right_fingertip_col_0" />
+          <geom class="collision" name="right_fingertip_collision_1" type="mesh" mesh="right_fingertip_col_1" />
+          <geom class="collision" name="right_fingertip_collision_2" type="mesh" mesh="right_fingertip_col_2" />
+          <geom class="collision" name="right_fingertip_collision_3" type="mesh" mesh="right_fingertip_col_3" />
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="base_link" body2="left_finger" />
+    <exclude body1="base_link" body2="right_finger" />
+    <exclude body1="left_finger" body2="left_fingertip" />
+    <exclude body1="right_finger" body2="right_fingertip" />
+  </contact>
+  <equality>
+    <joint joint1="right_finger_joint" joint2="left_finger_joint" polycoef="0 1 0 0 0" solimp="0.95 0.99 0.001" solref="0.005 1" />
+  </equality>
+  <tendon>
+    <fixed name="split">
+      <joint joint="left_finger_joint" coef="0.5" />
+      <joint joint="right_finger_joint" coef="0.5" />
+    </fixed>
+  </tendon>
+  <actuator>
+    <general class="robotiq_hand_e" name="left_finger_joint" gainprm="50000" biasprm="0 -50000 -200" tendon="split" ctrlrange="0 0.025" forcerange="-260 260" />
+  </actuator>
+</mujoco>

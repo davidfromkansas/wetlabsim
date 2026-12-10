@@ -47,6 +47,76 @@ FRANKA_HAND = {
     "grip_speed_mm_s": 50.0, "grip_force_n": (30.0, 70.0), "grip_stroke_mm": 80.0,
 }
 
+# Grippers converted from their makers' SimReady packages (playground/tools/convert_simready_robot.py:
+# their masses, joints, drives and collision shapes as published). Each: its model, the body that
+# bolts to the flange, its finger joint and the actuator that drives it (joint units: open, closed),
+# its fingertip bodies (rubber pads), the axis its fingers close along in its own frame, and the
+# stroke from the maker's data sheet.
+GRIPPERS = {
+    # OnRobot RG2: one motor opens both fingers' parallel linkages (finger_joint 0 .. 70 degrees);
+    # 0 to 110 mm stroke (data sheet). Fully closed, the fingertip pads meet before the joint's limit.
+    "rg2": dict(folder="onrobot_rg2", file="onrobot_rg2.xml", root="base_link", gripper="OnRobot RG2",
+                joint="finger_joint", actuator="finger_joint", open=1.2228, closed=0.0,
+                pads=("right_finger_tip_link", "left_finger_tip_link"), close_axis=(1, 0, 0),
+                max_opening_mm=110),
+    # Robotiq Hand-E: two fingers slide 25 mm each (50 mm stroke, data sheet), the right one in step
+    # with the left.
+    "hand_e": dict(folder="robotiq_hand_e", file="robotiq_hand_e.xml", root="base_link", gripper="Robotiq Hand-E",
+                   joint="left_finger_joint", actuator="left_finger_joint", open=0.0, closed=0.025,
+                   pads=("left_fingertip", "right_fingertip"), close_axis=(0, 1, 0),
+                   max_opening_mm=50),
+}
+_GRIP_FRAME: dict[str, tuple] = {}
+
+
+def _gripper_frame(kind: str):
+    """A converted gripper's TCP in its root body's frame: midway between its fingertip pads, 15 mm
+    back from their tips (pads closed until they meet), z out of the gripper, y the way the fingers
+    close; and the finger joint's position where the pads meet. Found by closing the gripper in
+    MuJoCo (its linkage is held by equality constraints, so it is simulated, not posed)."""
+    if kind in _GRIP_FRAME:
+        return _GRIP_FRAME[kind]
+    from .scene import ASSETS
+    G = GRIPPERS[kind]
+    spec = mujoco.MjSpec.from_file(str(ASSETS / G["folder"] / G["file"]))
+    spec.option.gravity = [0, 0, 0]
+    spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    m = spec.compile()
+    d = mujoco.MjData(m)
+    j = m.joint(G["joint"])
+    a = m.actuator(G["actuator"]).id
+    # from the model's zero pose (the linkage consistent) open, then close slowly, then settle
+    for q in np.r_[np.linspace(G["closed"], G["open"], 600), np.full(300, G["open"]),
+                   np.linspace(G["open"], G["closed"], 600)]:
+        d.ctrl[a] = q
+        mujoco.mj_step(m, d)
+    for _ in range(1500):
+        mujoco.mj_step(m, d)
+    meet = float(d.qpos[j.qposadr[0]])
+    root = m.body(G["root"]).id
+    Hp, HR = d.xpos[root], d.xmat[root].reshape(3, 3)
+    z = np.array([0.0, 0, 1])
+    pads = [m.body(b).id for b in G["pads"]]
+    pts = np.vstack([(_geom_points(m, d, gi) - Hp) @ HR for gi in range(m.ngeom)
+                     if m.geom_bodyid[gi] in pads and (m.geom_contype[gi] or m.geom_conaffinity[gi])])
+    tip = float(np.max(pts @ z))
+    near = pts[pts @ z > tip - 0.03]
+    mid = (near.min(0) + near.max(0)) / 2
+    pos = np.array([mid[0], mid[1], tip - 0.015])
+    _GRIP_FRAME[kind] = (pos, z, np.asarray(G["close_axis"], float), meet)
+    return _GRIP_FRAME[kind]
+
+
+def gripper_profile(kind: str) -> dict:
+    G = GRIPPERS[kind]
+    meet = _gripper_frame(kind)[3]
+    return {"gripper": G["gripper"], "tcp_site": "gripper/tcp",
+            "grip_actuator": "gripper/" + G["actuator"], "grip_joint": "gripper/" + G["joint"],
+            "grip_open": G["open"], "grip_closed": G["closed"], "grip_ctrl_range": (G["open"], G["closed"]),
+            "grip_force_at": "actuator",       # the force setting scales the gripper motor's limit
+            "grip_meet": meet, "max_opening_mm": G["max_opening_mm"]}
+
+
 # Franka mounts the hand turned 45 degrees about the flange (as in Menagerie's panda.xml); hand.xml's
 # hand body is already turned half a turn, so the mount turns it the other 135 degrees.
 HAND_TURN = (0.3826834, 0, 0, 0.9238795)
@@ -81,6 +151,21 @@ ARMS = {
                   fingers=("link7", "link8"), stiffen=(1000.0, 20.0)),
         reach_mm=620, payload_kg=1.5, joints=6,
         max_opening_mm=88, joint_vmax=np.full(6, 1.5), cart_vmax=0.5, rot_vmax=3.0),
+    # FANUC's CRX-10iA/L from FANUC's own SimReady package (converted by
+    # playground/tools/convert_simready_arm.py: masses, joint limits and servo gains as published),
+    # with an OnRobot RG2 or a Robotiq Hand-E from their makers' packages, as in RoboFarmSim.
+    "crx10ial": dict(
+        folder="fanuc_crx10ia_l", file="fanuc_crx10ia_l.xml", name="FANUC CRX-10iA/L + OnRobot RG2", maker="FANUC",
+        base_body="base", arm_joints=_j(*[f"joint{i}" for i in range(1, 7)]),
+        add="rg2", mount="flange",
+        reach_mm=1418, payload_kg=10, joints=6,
+        joint_vmax=np.radians([120, 120, 180, 180, 180, 180]), cart_vmax=1.0, rot_vmax=2.0),
+    "crx10ial_hande": dict(
+        folder="fanuc_crx10ia_l", file="fanuc_crx10ia_l.xml", name="FANUC CRX-10iA/L + Robotiq Hand-E", maker="FANUC",
+        base_body="base", arm_joints=_j(*[f"joint{i}" for i in range(1, 7)]),
+        add="hand_e", mount="flange",
+        reach_mm=1418, payload_kg=10, joints=6,
+        joint_vmax=np.radians([120, 120, 180, 180, 180, 180]), cart_vmax=1.0, rot_vmax=2.0),
     "crx5ia": dict(
         folder="fanuc_crx5ia", file="crx5ia.xml", name="FANUC CRX-5iA", maker="FANUC",
         base_body="base_link", arm_joints=_j("J1", "J2", "J3", "J4", "J5", "J6"),
@@ -327,6 +412,31 @@ def build(world, robot: str, mount_site: str = "robot_mount", prefix: str = ""):
             # OMY's): the gripper's links don't collide with the link it is bolted to.
             for n in names:
                 arm.add_exclude(bodyname1=site.parent.name, bodyname2="gripper/" + n)
+        elif A["add"] in GRIPPERS:     # a gripper from its maker's SimReady package
+            G = GRIPPERS[A["add"]]
+            grip = mujoco.MjSpec.from_file(str(ASSETS / G["folder"] / G["file"]))
+            pos, z, y, _ = _gripper_frame(A["add"])
+            q = _quat_from_axes(z, y)
+            hand_body = grip.body(G["root"])
+            hand_body.add_site(name="tcp", pos=list(pos), quat=list(q), size=[0.004] * 3, group=5)
+            hand_body.add_site(name="ft_site", pos=[0, 0, 0], size=[0.004] * 3, group=5)
+            pads = set(G["pads"])
+            for g in grip.geoms:
+                if g.contype or g.conaffinity:
+                    _set_material(g, "rubber_pad" if g.parent.name in pads else "robot")
+            # The camera beside the gripper, across from the way the fingers close, aimed at the
+            # fingertips.
+            R = np.zeros(9); mujoco.mju_quat2Mat(R, q); R = R.reshape(3, 3)
+            cpos = np.asarray(pos) + R @ np.array([-0.085, 0, -0.075])
+            _camera(hand_body, cpos, np.asarray(pos) + R @ np.array([0, 0, WRIST_AIM]), -R[:, 1])
+            _match_options(arm, grip, world=world)
+            for s_ in (arm, grip):
+                for b in s_.bodies:
+                    b.gravcomp = 1.0
+            names = [b.name for b in grip.bodies if b.name and b.name != "world"]
+            site.attach_body(hand_body, "gripper/", "")
+            for n in names:
+                arm.add_exclude(bodyname1=site.parent.name, bodyname2="gripper/" + n)
         else:     # the Franka Hand, as on the Panda
             hand = mujoco.MjSpec.from_file(str(ASSETS / "franka_emika_panda" / "hand.xml"))
             for g in hand.geoms:
@@ -535,7 +645,8 @@ def profile(robot: str) -> dict:
         # the arm's own wrist camera where its model has one (Kinova's vision module, ARX's, the
         # SO-101's and the WidowX AI's), else ours
         "cameras": {"overhead": "overhead",
-                    "wrist": A.get("camera") or {"robotiq": "gripper/wrist", "franka_hand": "hand/wrist"}.get(A.get("add"), "wrist"),
+                    "wrist": A.get("camera") or {"robotiq": "gripper/wrist", "franka_hand": "hand/wrist",
+                                                 **{k: "gripper/wrist" for k in GRIPPERS}}.get(A.get("add"), "wrist"),
                     "side": "side"},
         "mount_quat": "1 0 0 0" if not A.get("turn") else
                       f"{np.cos(A['turn'] / 2):.8f} 0 0 {np.sin(A['turn'] / 2):.8f}",
@@ -553,6 +664,9 @@ def profile(robot: str) -> dict:
     elif A.get("add") == "franka_hand":
         P.update(FRANKA_HAND)
         flange = ("hand/ft_site", "hand/hand")
+    elif A.get("add") in GRIPPERS:
+        P.update(gripper_profile(A["add"]))
+        flange = ("gripper/ft_site", "gripper/" + GRIPPERS[A["add"]]["root"])
     else:
         g = {k: v for k, v in A["grip"].items() if k not in ("fingers", "stiffen")}
         P.update(g)
@@ -574,6 +688,8 @@ def profile(robot: str) -> dict:
 READY: dict[str, list] = {
     "arx_l5": [0.0, 1.7222, 1.3598, -1.2083, -0.0, 0.0],
     "crx5ia": [0.2647, 0.178, -0.1503, 0.0001, -1.2423, 1.3062],
+    "crx10ial": [0.2764, 0.246, -0.6054, 0.0002, -0.7192, 1.2944],
+    "crx10ial_hande": [0.2763, 0.3689, -0.6716, -0.0003, -0.5303, -0.276],
     "rizon4": [-0.1245, -0.3888, 0.3237, 2.3504, -0.2892, 1.1341, -1.131],
     "rizon4s": [-0.1391, -0.4092, 0.3379, 2.2844, -0.2863, 1.085, -1.1434],
     "fr3": [0.0504, 0.0382, -0.0497, -2.6415, 0.0043, 2.6796, 0.7823],
@@ -620,6 +736,7 @@ def site_tool(robot: str) -> str:
 # (m), measured on each model's base.
 STANDS = {
     "arx_l5": [(0.0, 0.0, 0.06, 0.06)], "crx5ia": [(-0.056, 0.0, 0.13, 0.074)],
+    "crx10ial": [(-0.0035, 0.0, 0.0985, 0.095)], "crx10ial_hande": [(-0.0035, 0.0, 0.0985, 0.095)],
     "rizon4": [(0.0, 0.0, 0.082, 0.082)], "rizon4s": [(0.0, 0.0, 0.082, 0.082)],
     "fr3": [(-0.041, 0.0, 0.115, 0.095)], "fr3_v2": [(-0.041, 0.0, 0.115, 0.095)],
     "yam": [(0.0, 0.0, 0.035, 0.1)], "gen3": [(0.0, 0.0, 0.046, 0.046)],

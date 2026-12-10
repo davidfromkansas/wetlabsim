@@ -1,0 +1,54 @@
+{
+ "bodies": {
+  "base_link": {
+   "visual_tris": 8647,
+   "mass": 0.8633
+  },
+  "left_finger": {
+   "visual_tris": 1623,
+   "mass": 0.01784
+  },
+  "right_finger": {
+   "visual_tris": 1623,
+   "mass": 0.01784
+  },
+  "left_fingertip": {
+   "visual_tris": 913,
+   "mass": 0.0201
+  },
+  "right_fingertip": {
+   "visual_tris": 913,
+   "mass": 0.0201
+  }
+ },
+ "joints": {
+  "left_finger_joint": {
+   "type": "slide",
+   "range": [
+    0.0,
+    0.02500000037252903
+   ],
+   "velocity": 0.15000000596046448,
+   "drive": {
+    "kp": 50000.0,
+    "kv": 200.0,
+    "effort": 260.0
+   }
+  },
+  "right_finger_joint": {
+   "type": "slide",
+   "range": [
+    0.0,
+    0.02500000037252903
+   ],
+   "velocity": 10000.0
+  }
+ },
+ "mimic": {
+  "right_finger_joint": {
+   "follows": "left_finger_joint",
+   "c0": -0.0,
+   "c1": 1.0
+  }
+ }
+}
