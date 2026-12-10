@@ -6,6 +6,8 @@
 The SimReady items are fetched from NVIDIA's own packages and converted like every other SimReady
 item (tools/build_assets), so they keep NVIDIA's joints, drives, weights and friction. One process
 per item; results in build/farmsim_build.jsonl. RoboFarmSim's own models are in tools/farmsim_own.py.
+    python -m playground.tools.build_farmsim reweigh                # real weights (farmsim_masses.json)
+
 Then test them all: python -m playground.tools.check_farmsim
 """
 from __future__ import annotations
@@ -19,6 +21,42 @@ from .. import catalog
 from .build_extra import build_one
 
 LOG = pathlib.Path("build/farmsim_build.jsonl")
+# Real-world weights for items whose stated weight is far from the real thing (a 246 g lime, a 2 g
+# bok choy): id -> [kg, why]. The item's own mass distribution is kept, scaled to that weight.
+MASSES = pathlib.Path(catalog.__file__).parent / "farmsim_masses.json"
+
+
+def reweigh(ids: list[str] | None = None):
+    """Scale each listed item's masses and inertias (every part alike) to its real weight."""
+    table = json.loads(MASSES.read_text())
+    for id_, (kg, _why) in table.items():
+        if ids and id_ not in ids:
+            continue
+        f = catalog.ASSETS / id_ / "asset.json"
+        if not f.exists():
+            continue
+        m = json.loads(f.read_text())
+        k = kg / m["mass"]
+        if abs(k - 1) < 1e-6:
+            continue
+
+        def scale(rec):
+            if rec.get("mass") is not None:
+                rec["mass"] = round(rec["mass"] * k, 6)
+            inr = rec.get("inertial")
+            if inr:
+                inr["mass"] = round(inr["mass"] * k, 6)
+                if inr.get("diaginertia"):
+                    inr["diaginertia"] = [v * k for v in inr["diaginertia"]]
+                if inr.get("fullinertia"):
+                    inr["fullinertia"] = [v * k for v in inr["fullinertia"]]
+        scale(m)
+        for b in m.get("bodies") or []:
+            scale(b)
+        m["mass"] = round(kg, 6)
+        m["weight_note"] = _why
+        f.write_text(json.dumps(m, indent=1))
+        print(f"{id_}: {kg} kg (x{k:.3g})")
 
 
 def simready(workers: int, timeout: int, ids: list[str]):
@@ -39,13 +77,15 @@ def simready(workers: int, timeout: int, ids: list[str]):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["simready", "own"])
+    ap.add_argument("what", choices=["simready", "own", "reweigh"])
     ap.add_argument("ids", nargs="*")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--timeout", type=int, default=1800)
     a = ap.parse_args(argv)
     if a.what == "simready":
         simready(a.workers, a.timeout, a.ids)
+    elif a.what == "reweigh":
+        reweigh(a.ids)
     else:
         from . import farmsim_own
         farmsim_own.main(a.ids)
