@@ -142,7 +142,7 @@ def bench(id_):
 
 BINS = {"fs_reject_bin": ("core_bin_12x11", "Reject bin", 0.18),
         "fs_waste_chute_bin": ("core_bin_12x12", "Waste chute bin", 0.19),
-        "fs_compost_bin": ("core_bin_16x14", "Compost bin", 0.26)}
+        "fs_compost_bin": ("core_bin_16x14", "Compost bin, open", 0.26)}
 BIN_RED = dict(rgba=[0.78, 0.22, 0.18, 1.0], roughness=0.55, metallic=0.0)
 
 
