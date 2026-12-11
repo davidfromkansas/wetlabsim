@@ -2982,9 +2982,14 @@ async function refresh() {
 // don't come back by themselves: once it answers again, reconnect them.
 // A stream that breaks while the server stays up (an error mid-stream) shows a broken picture:
 // try it again shortly.
-view.addEventListener('error', () => { if (window.V3) return; clearTimeout(view.retry); view.retry = setTimeout(() => { view.src = U('/pg/view.mjpg') + '?r=' + Date.now(); }, 1000); });
+// The main view as video from the server: only for a browser that can't draw the 3D view itself
+// (known once that has been tried: v3Tried). A video stream holds one of the browser's six
+// connections to the lab for as long as it plays, and one started "meanwhile" was never closed.
+let v3Tried = false;
+function openView() { if (v3Tried && !window.V3) view.src = U('/pg/view.mjpg') + '?r=' + Date.now(); }
+view.addEventListener('error', () => { if (window.V3 || !v3Tried) return; clearTimeout(view.retry); view.retry = setTimeout(openView, 1000); });
 function openStreams() {
-  if (!window.V3) view.src = U('/pg/view.mjpg') + '?r=' + Date.now();
+  if (!window.V3) openView();
   else window.V3.setBase(`/s/${SID}`);
   // A session's world loads first, its camera pictures right after: each camera holds one of
   // the browser's few connections to the lab (and the lab renders each picture on its CPU),
@@ -2999,9 +3004,48 @@ function openStreams() {
 }
 let camsHeldUntil = 0;
 function closeCams() {
-  clearTimeout(openCams.poll);
+  stopCamLoop('small'); stopCamLoop('big');
   $('pips').querySelectorAll('img[data-cam]').forEach(im => { im.removeAttribute('src'); });
   $('bigCam').removeAttribute('src');
+}
+// The camera cards' pictures: still frames fetched over and over, never a video stream. A video
+// stream holds one of the browser's six connections to the lab for as long as it plays, and
+// Chrome kept an old one playing when a card was pointed at another robot's camera: after a few
+// robots every connection was a forgotten stream and nothing else on the page loaded ("Loading
+// this session…" for good). A fetch ends with its picture, can be given up on, and is over when
+// the cards change. workers: how many pictures are on their way at once; gap: ms between one
+// worker's pictures.
+const camJobs = {small: null, big: null};
+function stopCamLoop(kind) { const j = camJobs[kind]; if (j) j.abort(); camJobs[kind] = null; }
+function camLoop(kind, imgs, urlOf, gap, workers) {
+  stopCamLoop(kind);
+  if (!imgs.length) return;
+  const all = camJobs[kind] = new AbortController();
+  const one = async (im) => {
+    const c = new AbortController(), stop = () => c.abort(), t = setTimeout(stop, 15000);
+    all.signal.addEventListener('abort', stop);
+    try {
+      const r = await fetch(urlOf(im), {signal: c.signal, cache: 'no-store'});
+      if (!r.ok) throw new Error('camera ' + r.status);
+      const blob = await r.blob();
+      if (all.signal.aborted) return;
+      const old = im.dataset.blob, url = URL.createObjectURL(blob);
+      im.dataset.blob = url; im.src = url;
+      if (old) setTimeout(() => URL.revokeObjectURL(old), 2000);
+    } finally { clearTimeout(t); all.signal.removeEventListener('abort', stop); }
+  };
+  let i = 0;
+  const worker = async () => {
+    while (!all.signal.aborted) {
+      const t0 = performance.now();
+      let ok = true;
+      try { await one(imgs[i++ % imgs.length]); } catch (e) { ok = false; }
+      if (all.signal.aborted) return;
+      await new Promise(r => setTimeout(r, ok ? Math.max(0, gap - (performance.now() - t0)) : 1000));
+    }
+  };
+  // The first pictures all at once (one after another, the last card stayed dark for seconds).
+  Promise.allSettled(imgs.map(one)).then(() => { for (let k = 0; k < Math.min(workers, imgs.length); k++) worker(); });
 }
 // A browser opens at most six connections to one site, and each live stream (the 3D view's poses,
 // each camera's video) holds one for as long as it plays. So a tab in the background closes its
@@ -3009,13 +3053,11 @@ function closeCams() {
 // and every other request (clicks, saves, the chat) waits forever.
 function pauseStreams() {
   if (window.V3) window.V3.pause(); else view.removeAttribute('src');
-  clearTimeout(openCams.poll);
-  $('pips').querySelectorAll('img[data-cam]').forEach(im => im.removeAttribute('src'));
-  $('bigCam').removeAttribute('src');
+  stopCamLoop('small'); stopCamLoop('big');      // the cards keep their last pictures
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { pauseStreams(); return; }
-  if (window.V3) window.V3.resume(); else view.src = U('/pg/view.mjpg') + '?r=' + Date.now();
+  if (window.V3) window.V3.resume(); else openView();
   openCams();
 });
 // The selected station's cameras (what its AI sees), small in the lower left: a one-arm robot's
@@ -3034,42 +3076,21 @@ function stationCams() {
 function openCams() {
   if (document.hidden) return;    // opened when the tab comes back (pauseStreams)
   if (Date.now() < camsHeldUntil) return;   // the session's world is still loading (openStreams)
-  const t = Date.now(), base = stBase(), none = S.scene && S.scene.mode === 'free' && !S.scene.active;
+  const base = stBase(), none = S.scene && S.scene.mode === 'free' && !S.scene.active;
   const cams = stationCams(), key = cams.join();
   if ($('pips').dataset.cams !== key) {
     $('pips').dataset.cams = key; $('pips').classList.toggle('four', cams.length > 2);
     $('pips').innerHTML = cams.map(c => `<div class="pip"><img data-cam="${c}" alt="${CAM_NAMES[c]} camera, what the AI sees"><div class="pcap">${CAM_NAMES[c]}<span>AI SEES</span><button class="exp" data-cam="${c}" aria-label="Expand ${CAM_NAMES[c].toLowerCase()} camera" title="Expand">${EXP_ICON}</button></div></div>`).join('');
     $('pips').querySelectorAll('.pip .exp').forEach(b => b.onclick = () => expandCam(b.dataset.cam));
   }
-  // Each video stream holds one of the browser's six connections to the lab; four would starve
-  // the page's other requests, so four cameras take turns as still frames instead. With three,
-  // the first two stream and the third (a one-arm robot's front camera) updates as stills.
-  clearTimeout(openCams.poll);
   const all = [...$('pips').querySelectorAll('img[data-cam]')];
-  const streamed = cams.length === 3 ? all.slice(0, 2) : cams.length > 3 ? [] : all;
-  streamed.forEach(im => { im.src = none ? '' : base + `/stream/${im.dataset.cam}.mjpg?fps=4&r=` + t; });
-  if (streamed.length < all.length && !none) {
-    const imgs = all.filter(im => !streamed.includes(im));
-    let i = 0;
-    const next = () => {
-      if ($('pips').dataset.cams !== key || stBase() !== base) return;
-      const im = imgs[i++ % imgs.length], url = base + `/camera/${im.dataset.cam}.jpg?viewer=1&r=` + Date.now();
-      const pre = new Image();
-      pre.onload = () => { im.src = pre.src; openCams.poll = setTimeout(next, imgs.length > 1 ? 120 : 200); };
-      pre.onerror = () => { openCams.poll = setTimeout(next, 1000); };
-      pre.src = url;
-    };
-    // The first pictures all at once (asked for one after another, the last card stayed dark
-    // for seconds), then they take turns.
-    let first = imgs.length;
-    imgs.forEach(im => {
-      const pre = new Image(), done = () => { if (--first === 0) next(); };
-      pre.onload = () => { if ($('pips').dataset.cams === key && stBase() === base) im.src = pre.src; done(); };
-      pre.onerror = done;
-      pre.src = base + `/camera/${im.dataset.cam}.jpg?viewer=1&r=` + Date.now();
-    });
-  } else if (none) {
-    all.forEach(im => { im.src = ''; });
+  if (none) {
+    stopCamLoop('small');
+    all.forEach(im => { im.removeAttribute('src'); });
+  } else {
+    // About four pictures a second for each card, two on their way at a time.
+    const n = Math.min(2, all.length);
+    camLoop('small', all, im => base + `/camera/${im.dataset.cam}.jpg?viewer=1&r=` + Date.now(), Math.max(60, 250 * n / all.length), n);
   }
   if (S.bigCam && !cams.includes(S.bigCam)) S.bigCam = cams[0];
   openBigCam();
@@ -3079,8 +3100,10 @@ function openCams() {
 function openBigCam() {
   if (!S.bigCam || document.hidden) return;
   const none = S.scene && S.scene.mode === 'free' && !S.scene.active, big = $('bigCam');
+  const base = stBase(), cam = S.bigCam;
+  stopCamLoop('big');
   big.removeAttribute('src');
-  if (!none) big.src = stBase() + `/stream/${S.bigCam}.mjpg?fps=8&r=` + Date.now();
+  if (!none) camLoop('big', [big], () => base + `/camera/${cam}.jpg?viewer=1&r=` + Date.now(), 125, 1);
   mirrorSmall();
 }
 function mirrorSmall() {
@@ -3110,7 +3133,7 @@ function expandCam(cam) {
 function shrinkCam() {
   if (!S.bigCam) return; S.bigCam = null; const w = $('bigCamWrap');
   w.classList.remove('open');
-  clearTimeout(shrinkCam.h); shrinkCam.h = setTimeout(() => { if (!S.bigCam) { w.classList.remove('on'); $('bigCam').removeAttribute('src'); mirrorSmall(); } }, 230);
+  clearTimeout(shrinkCam.h); shrinkCam.h = setTimeout(() => { if (!S.bigCam) { w.classList.remove('on'); stopCamLoop('big'); $('bigCam').removeAttribute('src'); mirrorSmall(); } }, 230);
 }
 document.querySelectorAll('.pip .exp').forEach(b => b.onclick = () => expandCam(b.dataset.cam));
 $('shrinkBtn').onclick = shrinkCam;
@@ -3619,6 +3642,7 @@ window.onAccount = (r) => { S.acct = r; fillModels(); if (S.scene) render(); };
     const v = m.start({stage, base: `/s/${SID}`, onReady: () => { $('loading').style.display = 'none'; }});
     if (v) { window.V3 = v; document.body.classList.add('v3'); v.onFrame = drawAxisGuide; }
   } catch (e) { console.warn('3D view unavailable, using video', e); }
+  v3Tried = true;
   openStreams();
   setTimeout(() => $('loading').style.display = 'none', 8000);
   loop();
