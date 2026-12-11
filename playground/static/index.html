@@ -3059,7 +3059,15 @@ function openCams() {
       pre.onerror = () => { openCams.poll = setTimeout(next, 1000); };
       pre.src = url;
     };
-    next();
+    // The first pictures all at once (asked for one after another, the last card stayed dark
+    // for seconds), then they take turns.
+    let first = imgs.length;
+    imgs.forEach(im => {
+      const pre = new Image(), done = () => { if (--first === 0) next(); };
+      pre.onload = () => { if ($('pips').dataset.cams === key && stBase() === base) im.src = pre.src; done(); };
+      pre.onerror = done;
+      pre.src = base + `/camera/${im.dataset.cam}.jpg?viewer=1&r=` + Date.now();
+    });
   } else if (none) {
     all.forEach(im => { im.src = ''; });
   }
@@ -3285,9 +3293,18 @@ function renderSessions() {
   $('olderList').querySelectorAll('[data-older]').forEach(b => b.onclick = async () => {
     const x = older[+b.dataset.older]; if (!x) return;
     b.disabled = true;
-    const r = await api('/pg/sessions/open', {db: x.db});
-    if (!r.ok) { b.disabled = false; toast(r.error || "Couldn't open that session"); return; }
-    await loadSessions(); switchSession(r.id);
+    // The click shows at once: the old world leaves and "Loading this session…" comes up while
+    // the lab builds the saved one (till now the old session just sat there, as if nothing happened).
+    if (window.V3) window.V3.opening(true);
+    closeCams();
+    let r;
+    try { r = await api('/pg/sessions/open', {db: x.db}); } catch (e) { r = {ok: false}; }
+    if (!r.ok) {
+      b.disabled = false; toast(r.error || "Couldn't open that session");
+      if (window.V3) window.V3.opening(false);
+      openCams(); return;
+    }
+    switchSession(r.id); loadSessions();
   });
 }
 function switchSession(id) {

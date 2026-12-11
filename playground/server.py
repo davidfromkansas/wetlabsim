@@ -2079,12 +2079,15 @@ class PGHandler(Handler):
                 # Several meshes in one answer, named by their content hashes (scene3d's meshhash):
                 # for each, its length (uint32, 0xFFFFFFFF if this world has no such mesh) and mesh_bin.
                 want = [h for h in (qs.get("h") or [""])[0].split(",") if re.match(r"^[0-9a-f]{16}$", h)][:400]
+                # With z=1 each mesh comes gzipped on its own (made ahead of time, scene3d.warm), for
+                # the page to unpack: nothing to compress while the page waits.
+                each = (qs.get("z") or [""])[0] == "1"
                 parts = []
-                for b in S3.mesh_by_hash(self._model_for(qs), want):
+                for b in (S3.mesh_gz_by_hash if each else S3.mesh_by_hash)(self._model_for(qs), want):
                     parts += [struct.pack("<I", 0xFFFFFFFF)] if b is None else [struct.pack("<I", len(b)), b]
                 data = b"".join(parts)
                 hdr = {"Cache-Control": "private, max-age=86400"}   # the URL names the contents
-                if "gzip" in self.headers.get("Accept-Encoding", ""):
+                if not each and "gzip" in self.headers.get("Accept-Encoding", ""):
                     import gzip
                     data, hdr["Content-Encoding"] = gzip.compress(data, 4), "gzip"
                 return self._send(200, data, "application/octet-stream", hdr)

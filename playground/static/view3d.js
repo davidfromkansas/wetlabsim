@@ -152,18 +152,23 @@ export function start({stage, base = '', onReady}) {
   // Everything one load asks for goes to the session it is loading (src), even if the page has
   // switched to another session meanwhile: that session's world has other shapes and images.
   // q: more of the query (e.g. "&item=<id>": that library object's own meshes, for a drag preview).
+  // Each mesh arrives gzipped on its own (the lab makes those ahead of time, so it has nothing to
+  // compress while the page waits) and is unpacked here; an old browser asks for them plain.
+  const unzip = typeof DecompressionStream === 'function'
+    ? (bytes) => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+    : null;
   function fetchMeshes(hashes, src, q = '') {
     const missing = [...new Set(hashes)].filter(h => !meshCache.has(h));
-    const per = Math.max(20, Math.ceil(missing.length / 3));
+    const per = Math.max(20, Math.ceil(missing.length / 4));
     for (let i = 0; i < missing.length; i += per) {
       const batch = missing.slice(i, i + per);
-      const p = get(`${src}/pg/meshes?h=${batch.join(',')}${q}`, 60000).then(r => r.arrayBuffer()).then(buf => {
+      const p = get(`${src}/pg/meshes?h=${batch.join(',')}${unzip ? '&z=1' : ''}${q}`, 60000).then(r => r.arrayBuffer()).then(buf => {
         const out = new Map(), dv = new DataView(buf);
         let o = 0;
         for (const h of batch) {
           const n = dv.getUint32(o, true); o += 4;
           if (n === 0xFFFFFFFF) continue;
-          out.set(h, meshFrom(buf.slice(o, o + n))); o += n;
+          out.set(h, unzip ? unzip(new Uint8Array(buf, o, n)).then(meshFrom) : meshFrom(buf.slice(o, o + n))); o += n;
         }
         return out;
       });
@@ -1000,6 +1005,15 @@ export function start({stage, base = '', onReady}) {
     scene.remove(root); retired.push(root); root = new THREE.Group(); scene.add(root); V.bodies = []; V.skins = [];
     showNote(true);
     connect(); loadScene();
+  };
+  // A saved session is being opened (the lab is building its world; setBase follows when it is
+  // up): the world on screen leaves now and the loading note shows. off: it couldn't be opened,
+  // so the session that was on screen comes back.
+  V.opening = (on = true) => {
+    gen++; V.version = null; V.loaded = false; given = null; holdUntil = on ? performance.now() + 120000 : 0;
+    scene.remove(root); retired.push(root); root = new THREE.Group(); scene.add(root); V.bodies = []; V.skins = [];
+    showNote(true);
+    if (!on) loadScene();
   };
   loadScene(); connect();
   requestAnimationFrame(frame);
