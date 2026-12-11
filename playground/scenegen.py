@@ -784,28 +784,29 @@ PRESETS["farm"] = {
     "furniture": [
         # two short belt conveyors down the aisle (a long one's footprint would push the tables apart)
         {"item": "fs_transfer_conveyor", "x": -1.6, "y": 0.0, "yaw": 0},
+        {"item": "fs_wash_conveyor", "x": 0.6, "y": 0.0, "yaw": 0},
         {"item": "fs_trellis", "x": -2.1, "y": 3.2, "yaw": 0},
         {"item": "fs_trellis_2", "x": -0.9, "y": 3.2, "yaw": 0},
         {"item": "fs_nft_table", "x": 0.8, "y": 3.3, "yaw": 0},
         {"item": "fs_prop_bench", "x": 2.9, "y": 1.6, "yaw": 90},
         {"item": "fs_cold_dock_table", "x": 2.9, "y": -1.6, "yaw": 90},
-        {"item": "nv_crate_green_a01", "x": -3.5, "y": 1.4, "yaw": 90},
-        {"item": "nv_crate_orange_a19", "x": -3.5, "y": 0.0, "yaw": 90},
-        {"item": "nv_drum_plastic_blue_a01", "x": -3.5, "y": -1.4, "yaw": 0},
         {"item": "nv_ibctank_a02", "x": -3.3, "y": -3.2, "yaw": 0},
-        {"item": "fs_wash_conveyor", "x": 0.6, "y": 0.0, "yaw": 0},
     ],
     "objects": [
-        # riding the conveyor (furniture 0: its long side is its x)
+        # riding the conveyors (furniture 0 and 1: their long side is their x)
         {"item": "fs_tomato", "on": "furniture", "furniture": 0, "dx": -0.3, "dy": 0.0, "yaw": 0},
         {"item": "fs_tomato", "on": "furniture", "furniture": 0, "dx": -0.1, "dy": 0.05, "yaw": 0},
         {"item": "fs_lettuce_red", "on": "furniture", "furniture": 0, "dx": 0.25, "dy": 0.0, "yaw": 0},
-        {"item": "fs_lettuce", "on": "furniture", "furniture": 10, "dx": -0.2, "dy": 0.0, "yaw": 0},
-        {"item": "fs_grow_tray", "on": "furniture", "furniture": 10, "dx": 0.2, "dy": 0.0, "yaw": 0},
+        {"item": "fs_lettuce", "on": "furniture", "furniture": 1, "dx": -0.2, "dy": 0.0, "yaw": 0},
+        {"item": "fs_grow_tray", "on": "furniture", "furniture": 1, "dx": 0.2, "dy": 0.0, "yaw": 0},
         # waiting on the benches
-        {"item": "fs_harvest_crate", "on": "furniture", "furniture": 4, "dx": 0.0, "dy": 0.3, "yaw": 0},
-        {"item": "fs_harvest_crate", "on": "furniture", "furniture": 5, "dx": 0.0, "dy": -0.3, "yaw": 0},
-        {"item": "fs_grow_tray", "on": "furniture", "furniture": 4, "dx": 0.0, "dy": -0.3, "yaw": 0},
+        {"item": "fs_harvest_crate", "on": "furniture", "furniture": 5, "dx": 0.0, "dy": 0.3, "yaw": 0},
+        {"item": "fs_harvest_crate", "on": "furniture", "furniture": 6, "dx": 0.0, "dy": -0.3, "yaw": 0},
+        {"item": "fs_grow_tray", "on": "furniture", "furniture": 5, "dx": 0.0, "dy": -0.3, "yaw": 0},
+        # crates and a drum stacked by the wall
+        {"item": "nv_crate_green_a01", "on": "floor", "x": -3.5, "y": 1.4, "yaw": 90},
+        {"item": "nv_crate_orange_a19", "on": "floor", "x": -3.5, "y": 0.0, "yaw": 90},
+        {"item": "nv_drum_plastic_blue_a01", "on": "floor", "x": -3.5, "y": -1.4, "yaw": 0},
         # the robots' tables
         {"item": "fs_clamshell", "on": "station", "station": 0, "x": 0.0, "y": 0.15, "yaw": 0},
         {"item": "fs_tomato", "on": "station", "station": 0, "x": 0.05, "y": -0.2, "yaw": 0},
