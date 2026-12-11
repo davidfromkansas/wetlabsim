@@ -13,9 +13,6 @@ tools/build_soft.py).
 """
 from __future__ import annotations
 
-import concurrent.futures
-import threading
-
 import json
 import os
 import pathlib
@@ -730,40 +727,6 @@ CATEGORY_TREE.setdefault("Space", {c: [] for c in dict.fromkeys(u["cat"] for u i
 
 def category(id_: str, tab: str) -> list[str]:
     return CATEGORIES.get(id_) or SPACE_CATS.get(id_) or [tab]
-
-
-_READ: set[str] = set()         # objects whose files have been read ahead (preread)
-_READ_LOCK = threading.Lock()
-
-
-def preread(ids) -> None:
-    """Read these objects' library files now, many at once. MuJoCo opens them one by one when it
-    compiles a world, and on Modal each first read comes over the network from the library's
-    Volume: a kitchen's ~1,300 files one after another made a saved session take half a minute
-    to open. Read side by side first, the compile finds them all at hand. Once per object."""
-    with _READ_LOCK:
-        todo = [i for i in dict.fromkeys(ids) if i and i not in _READ and not i.startswith("ai_")]
-        _READ.update(todo)
-    if not todo:
-        return
-
-    def files(i):
-        try:
-            return [pathlib.Path(d) / f for d, _, fs in os.walk(ASSETS / i) for f in fs if f != "thumb.png"]
-        except OSError:
-            return []
-
-    def read(f):
-        try:
-            with open(f, "rb") as fh:
-                while fh.read(1 << 20):
-                    pass
-        except OSError:
-            pass
-
-    with concurrent.futures.ThreadPoolExecutor(32, thread_name_prefix="library-read") as ex:
-        for _ in ex.map(read, [f for fs in ex.map(files, todo) for f in fs]):
-            pass
 
 
 _AVAILABLE: list[dict] | None = None

@@ -1474,7 +1474,6 @@ def _fit_space_deck(world: mujoco.MjSpec, placed: list[Placed], stations: list[S
 
 
 def _build(placed: list[Placed], stations: list[Station]) -> mujoco.MjModel:
-    catalog.preread([p.item for p in placed] + [st.table_item for st in stations])
     world = mujoco.MjSpec.from_string(_world_xml())
     if ST.is_space(_SETTINGS.get()):
         _fit_space_deck(world, placed, stations)
