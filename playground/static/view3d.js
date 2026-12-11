@@ -223,6 +223,11 @@ export function start({stage, base = '', onReady}) {
       }
     }
   }
+  // All of a world's textures asked for together, up front (else each is asked for as its mesh
+  // arrives, a few at a time).
+  function fetchTexFiles(texhash, src, q = '') {
+    for (const [id, hash] of Object.entries(texhash || {})) texFile(id, hash, src, q).catch(() => {});
+  }
   function texture(id, hash, rx, ry, src, q = '') {
     const key = [hash, rx, ry].join(':');
     if (!texCache.has(key)) {
@@ -381,6 +386,7 @@ export function start({stage, base = '', onReady}) {
         if (g0 !== gen) continue;
         const texhash = sc.texhash || {};
         fetchMeshes(Object.values(sc.meshhash || {}), src);
+        fetchTexFiles(texhash, src);
         const next = new THREE.Group();
         const bodies = Array.from({length: sc.nbody}, () => { const b = new THREE.Group(); next.add(b); return b; });
         // Lights: MuJoCo's headlight (ambient + a light at the eye) and the scene's own lights.
@@ -840,6 +846,7 @@ export function start({stage, base = '', onReady}) {
       // the collision shapes first (small): the outline of the object's shape shows sooner
       fetchMeshes((sc.hulls || []).filter(h => h.mesh >= 0).map(h => mh[String(h.mesh)]), src, q);
       fetchMeshes(Object.values(mh), src, q);
+      fetchTexFiles(th, src, q);
       const hulls = new THREE.Group(); hulls.visible = false; dragGroup.add(hulls);
       const full = new THREE.Group(); full.visible = false; dragGroup.add(full);
       Promise.all((sc.hulls || []).map(h => hullObject(h, mh, src, q).then(o => { if (o) hulls.add(o); }))).then(() => {

@@ -165,8 +165,34 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"ok": False, "error": msg}, code)
 
     def _body(self) -> dict:
-        n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}")
+        return json.loads(self._read_body() or b"{}")
+
+    def _read_body(self) -> bytes:
+        """This request's body, read from the connection exactly once however often it is asked
+        for (the connection is kept open for the browser's next request: a body read twice would
+        swallow that request, and one left unread would be taken for its start)."""
+        if getattr(self, "_body_of", None) is not self.headers:
+            n = int(self.headers.get("Content-Length") or 0)
+            self._body_raw = self.rfile.read(n) if n > 0 else b""
+            self._body_of = self.headers
+        return self._body_raw
+
+    def send_response(self, code, message=None):
+        # A reply sent before the request's body was read (an error found from the URL alone):
+        # read it off the connection first, or the next request on it would be garbled.
+        if getattr(self, "headers", None) is not None and self.command in ("POST", "PUT", "PATCH", "DELETE"):
+            try:
+                self._read_body()
+            except (OSError, ValueError):
+                self.close_connection = True
+        super().send_response(code, message)
+
+    def _streaming(self):
+        """Before a reply with no set length (a camera's video, the pose stream): the connection
+        closes when the stream ends. Left open, a stream that ended early (a camera that timed out
+        on a busy lab, say) kept the browser waiting on it for good, and each one used up one of the
+        browser's six connections to the lab until nothing on the page loaded any more."""
+        self.close_connection = True
 
     def _authed(self) -> bool:
         return secrets.compare_digest(self.headers.get("X-Eval-Token", ""), self.token)
@@ -381,6 +407,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _stream(self, name: str, qs):
         fps = float(qs.get("fps", ["8"])[0])
+        self._streaming()
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
         self.send_header("Cache-Control", "no-store")

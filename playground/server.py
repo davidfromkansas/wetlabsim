@@ -2137,6 +2137,7 @@ class PGHandler(Handler):
         """Server-sent events, ~30 a second: every body's pose, the view's overlay shapes and the
         server's camera (for glides and presets). Ends when the browser goes away."""
         s = self.sim
+        self._streaming()
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
@@ -2164,6 +2165,7 @@ class PGHandler(Handler):
             return
 
     def _view_stream(self):
+        self._streaming()
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
         self.send_header("Cache-Control", "no-store")
