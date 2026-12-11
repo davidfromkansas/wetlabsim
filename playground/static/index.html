@@ -3076,6 +3076,7 @@ function stationCams() {
 function openCams() {
   if (document.hidden) return;    // opened when the tab comes back (pauseStreams)
   if (Date.now() < camsHeldUntil) return;   // the session's world is still loading (openStreams)
+  if (!S.scene) return;           // which robot's cameras isn't known yet (render opens them when it is)
   const base = stBase(), none = S.scene && S.scene.mode === 'free' && !S.scene.active;
   const cams = stationCams(), key = cams.join();
   if ($('pips').dataset.cams !== key) {
