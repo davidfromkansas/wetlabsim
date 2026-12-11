@@ -19,10 +19,12 @@ Items marked "Built in-house" we modelled ourselves in Blender (`playground/tool
 - **Marso by M-XR SimReady assets** (mxr): https://huggingface.co/datasets/M-XR/marso-simready
 - **Yamato Protec SimReady fire protection** (yamato): https://huggingface.co/datasets/YAMATOPROTEC/simready-fire-protection
 - **atech SimReady assets** (atech): https://huggingface.co/datasets/atechdev/simready-assets
+- **NVIDIA SimReady (Isaac Sim 6.0 content)** (isaac): https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/SimReady
 - **Google Scanned Objects, as MuJoCo models** (gso): https://github.com/kevinzakka/mujoco_scanned_objects (meshes and textures CC BY 4.0, Google; MJCF MIT, Kevin Zakka)
 - **RoboCasa kitchen objects** (robocasa): https://github.com/robocasa/robocasa (assets CC BY 4.0; objects as RoboCasa loads them, `playground/tools/export_robocasa.py`); its Lightwheel objects and its fixtures are from NVIDIA's https://huggingface.co/datasets/nvidia/PhysicalAI-Robotics-Manipulation-Objects-Kitchen-MJCF (CC BY 4.0)
 - **NASA 3D Resources** (nasa3d): https://github.com/nasa/NASA-3D-Resources ("free and without copyright"; NASA's media usage guidelines: https://www.nasa.gov/nasa-brand-center/images-and-media/). The Space tab's satellites, CubeSats, EVA tools, spacecraft and astronaut, converted by `playground/tools/build_space.py` at their real size and mass. NASA does not endorse this project.
 - **Space mode's Earth**: NASA Blue Marble, NASA Earth Observatory (public domain; Wikimedia Commons "Whole world - land and oceans 12000.jpg"), in the orbit sky drawn by `playground/tools/make_space_sky.py`.
+- **RoboFarmSim** (farmsim): https://github.com/davidfromkansas/robofarmsim (David Lietjauw's farm; its own benches, conveyors, crates, trays and produce rebuilt in-house by `playground/tools/farmsim_own.py`; its avocado is Microsoft's scan from the Khronos glTF Sample Assets, CC0)
 
 ## Citations
 
@@ -83,9 +85,9 @@ its authors; see `wetlabsim/assets/autobio/NOTICE.md`.
 | Pipette stand | Lab & Medical | AutoBio (credit in NOTICE.md) | [`pipette_stand`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | Tube rack | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_10slot`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | 60-well rack | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_plate_60well`](../../wetlabsim/assets/autobio/NOTICE.md) |
-| Tube rack with 15 ml tubes | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_10slot`, `centrifuge_tube_15ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
-| Tube rack with 50 ml tubes | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_10slot`, `centrifuge_tube_50ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
-| 60-well rack with 1.5 ml tubes | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_plate_60well`, `centrifuge_1-5ml_screw`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Tube rack with 15 ml tubes | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_10slot`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Tube rack with 50 ml tubes | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_10slot`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 60-well rack with 1.5 ml tubes | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_plate_60well`](../../wetlabsim/assets/autobio/NOTICE.md) |
 | Lab bottle | Lab & Medical | NVIDIA SimReady | [`bottle_laboratory_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/bottle_laboratory_a01) |
 | Small vial | Lab & Medical | NVIDIA SimReady | [`bottle_laboratory_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/bottle_laboratory_b01) |
 | Syringe | Lab & Medical | NVIDIA SimReady | [`syringe_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/syringe_a01) |
@@ -244,14 +246,14 @@ its authors; see `wetlabsim/assets/autobio/NOTICE.md`.
 | Tube rack, orange | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) |
 | Tube rack, green | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) |
 | Wire tube rack | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/10_coated_wire_test_tube_rack_25_x_10_x_7_cm_in_whi`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/10_coated_wire_test_tube_rack_25_x_10_x_7_cm_in_whi) |
-| Two-tier tube rack with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0); tubes built in-house (Blender) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/01_two_tier_plastic_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/01_two_tier_plastic_rack) + `test_tube_16x150` |
-| Single-row tube rack with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0); tubes built in-house (Blender) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) + `test_tube_13x100` |
-| Tube rack, blue, with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0); tubes built in-house (Blender) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) + `test_tube_13x100` |
-| Tube rack, pink, with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0); tubes built in-house (Blender) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) + `test_tube_13x100` |
-| Tube rack, yellow, with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0); tubes built in-house (Blender) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) + `test_tube_13x100` |
-| Tube rack, orange, with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0); tubes built in-house (Blender) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) + `test_tube_13x100` |
-| Tube rack, green, with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0); tubes built in-house (Blender) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) + `test_tube_13x100` |
-| Wire tube rack with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0); tubes built in-house (Blender) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/10_coated_wire_test_tube_rack_25_x_10_x_7_cm_in_whi`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/10_coated_wire_test_tube_rack_25_x_10_x_7_cm_in_whi) + `test_tube_16x150` |
+| Two-tier tube rack with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/01_two_tier_plastic_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/01_two_tier_plastic_rack) |
+| Single-row tube rack with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) |
+| Tube rack, blue, with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) |
+| Tube rack, pink, with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) |
+| Tube rack, yellow, with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) |
+| Tube rack, orange, with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) |
+| Tube rack, green, with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/05_compact_single_row_rack) |
+| Wire tube rack with tubes | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/10_coated_wire_test_tube_rack_25_x_10_x_7_cm_in_whi`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R479_test_tube_rack/10_coated_wire_test_tube_rack_25_x_10_x_7_cm_in_whi) |
 | Burette stand | Lab & Medical | NVIDIA USDCraft-10K (Apache 2.0) | [`rigid/medical_outdoor_garden_transport_sports/R495_laboratory_ring_stand/04_tall_burette_stand`](https://huggingface.co/datasets/nvidia/USDCraft-10K/tree/main/rigid/medical_outdoor_garden_transport_sports/R495_laboratory_ring_stand/04_tall_burette_stand) |
 | 24-well plate | Lab & Medical | Built in-house (Blender) | `plate_24well` |
 | 24-well plate lid | Lab & Medical | Built in-house (Blender) | `plate_24well_lid` |
@@ -3229,6 +3231,160 @@ its authors; see `wetlabsim/assets/autobio/NOTICE.md`.
 | Crate yellow | Factory | NVIDIA SimReady | [`warehouse_crate_yellow_a07`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/warehouse_crate_yellow_a07) |
 | Dolly | Factory | NVIDIA SimReady | [`warehouse_dolly_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/warehouse_dolly_a01) |
 | KLT small | Factory | NVIDIA SimReady | [`warehouse_klt_small_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/warehouse_klt_small_a01) |
+| Bell pepper, red | Kitchen | NVIDIA SimReady | [`food_produce_bellPepper_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_bellPepper_a01) |
+| Cucumber, 2 | Kitchen | NVIDIA SimReady | [`food_produce_cucumber_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_cucumber_a01) |
+| Broccoli, 2 | Kitchen | NVIDIA SimReady | [`food_produce_broccoli_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_broccoli_b01) |
+| Bok choy | Kitchen | NVIDIA SimReady | [`food_produce_bocChoy_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_bocChoy_a01) |
+| Eggplant, 3 | Kitchen | NVIDIA SimReady | [`food_produce_eggplant_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_eggplant_a01) |
+| Dragon fruit | Kitchen | NVIDIA SimReady | [`food_produce_dragonFruit_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_dragonFruit_a01) |
+| Mushroom, 2 | Kitchen | NVIDIA SimReady | [`food_produce_mushroom_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_mushroom_a01) |
+| Mushroom, 3 | Kitchen | NVIDIA SimReady | [`food_produce_mushroom_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_mushroom_b01) |
+| Banana bunch | Kitchen | NVIDIA SimReady | [`food_produce_banana_bunch_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_banana_bunch_a01) |
+| Grape bunch | Kitchen | NVIDIA SimReady | [`food_produce_grape_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_grape_a01) |
+| Zucchini, 4 | Kitchen | NVIDIA SimReady | [`food_produce_zucchini_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_zucchini_a01) |
+| Avocado | Kitchen | NVIDIA SimReady | [`food_produce_avocado_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_avocado_b01) |
+| Deluxe packing table | Furniture | NVIDIA SimReady | [`table_deluxe_packing_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/table_deluxe_packing_a01) |
+| Long wash basin | Furniture | NVIDIA SimReady | [`washBasin_long_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/washBasin_long_a01) |
+| Safety shower with eyewash | PPE | NVIDIA SimReady | [`safety_eyewashStation_combo_shower_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/safety_eyewashStation_combo_shower_a01) |
+| Belt conveyor, long | Factory | NVIDIA SimReady | [`conveyor_belt_a08`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/conveyor_belt_a08) |
+| Steel tipping hopper, blue | Factory | NVIDIA SimReady | [`hopper_dumpling_steel_blue_a04`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/hopper_dumpling_steel_blue_a04) |
+| Steel tipping hopper, red | Factory | NVIDIA SimReady | [`hopper_dumpling_steel_red_a07`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/hopper_dumpling_steel_red_a07) |
+| Tilt truck | Factory | NVIDIA SimReady | [`tiltTruck_gray_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/tiltTruck_gray_a01) |
+| Crate, green | Bins & Trays | NVIDIA SimReady | [`crate_green_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/crate_green_a01) |
+| Crate, orange | Bins & Trays | NVIDIA SimReady | [`crate_orange_a19`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/crate_orange_a19) |
+| Hex grid LED ceiling light | Factory | NVIDIA SimReady | [`lighting_overheadLed_hexGrid_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/lighting_overheadLed_hexGrid_a01) |
+| Big ceiling fan (HVLS) | Factory | NVIDIA SimReady | [`ventilation_ceilingFan_hvls_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/ventilation_ceilingFan_hvls_a01) |
+| IBC tote tank | Factory | NVIDIA SimReady | [`ibcTank_a02`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/ibcTank_a02) |
+| Stainless IBC tank | Factory | NVIDIA SimReady | [`ibcTank_steel_stainless_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/ibcTank_steel_stainless_a01) |
+| Drainage pump | Factory | NVIDIA SimReady | [`drainage_pumpSystem_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/drainage_pumpSystem_a01) |
+| Humidifier, 2 | Home | NVIDIA SimReady (Isaac Sim 6.0 content) | [`Hospital/Room_and_Furniture/Humidifier_A01`](https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/SimReady/Hospital/Room_and_Furniture/Humidifier_A01/) |
+| Plastic drum, blue | Factory | NVIDIA SimReady | [`drum_plastic_blue_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/drum_plastic_blue_a01) |
+| Compressed air dryer | Factory | NVIDIA SimReady | [`equipment_airDryer_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/equipment_airDryer_a01) |
+| Plastic pipe, grey | Factory | NVIDIA SimReady | [`pipe_plastic_gray_b06`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/pipe_plastic_gray_b06) |
+| Heavy-duty storage rack | Factory | NVIDIA SimReady | [`storageSystem_rack_heavyDuty_d01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/storageSystem_rack_heavyDuty_d01) |
+| Refrigerator, 2 | Furniture | NVIDIA SimReady | [`refrigerator_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/refrigerator_a01) |
+| Glass-door drinks fridge | Shops & Hotels | NVIDIA SimReady | [`facilityEquipment_beverageFridge_display_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/facilityEquipment_beverageFridge_display_a01) |
+| Pallet jack with scale | Factory | NVIDIA SimReady | [`palletJack_scale_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/palletJack_scale_a01) |
+| Forklift, blue | Factory | NVIDIA SimReady | [`vehicle_forklift_blue_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/vehicle_forklift_blue_a01) |
+| Convertible hand truck | Factory | NVIDIA SimReady | [`handTruck_convertible_aluminum_a02`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/handTruck_convertible_aluminum_a02) |
+| Dock safety gate | Factory | NVIDIA SimReady | [`barrier_gate_safetyDock_a02`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/barrier_gate_safetyDock_a02) |
+| Catering trolley | Shops & Hotels | NVIDIA SimReady (Isaac Sim 6.0 content) | [`Hospital/Room_and_Furniture/Trolley_Catering_A01`](https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/SimReady/Hospital/Room_and_Furniture/Trolley_Catering_A01/) |
+| Wire machine guard | Factory | NVIDIA SimReady | [`wire_machineGuard_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/wire_machineGuard_a01) |
+| Mobile emergency shutoff | Factory | NVIDIA SimReady | [`safety_mobileShutoff_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/safety_mobileShutoff_a01) |
+| Alarm siren | Factory | NVIDIA SimReady | [`equipment_alarm_siren_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/equipment_alarm_siren_a01) |
+| Info kiosk | Shops & Hotels | NVIDIA SimReady | [`digitalSystem_infoKiosk_vertical_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/digitalSystem_infoKiosk_vertical_a01) |
+| Standing touch terminal | Shops & Hotels | NVIDIA SimReady | [`digitalSystem_touchTerminal_standing_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/digitalSystem_touchTerminal_standing_a01) |
+| Rolling ladder | Factory | NVIDIA SimReady | [`ladder_rolling_yellow_a02`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/ladder_rolling_yellow_a02) |
+| Rolling scaffold | Factory | NVIDIA SimReady | [`scaffold_rolling_steel_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/scaffold_rolling_steel_a01) |
+| Recycling station | Cleaning | NVIDIA SimReady | [`wasteManagement_recyclingBin_multiStream_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/wasteManagement_recyclingBin_multiStream_a01) |
+| Diagnostic equipment cart | Lab equipment | NVIDIA SimReady (Isaac Sim 6.0 content) | [`Hospital/Advanced_Medical_Systems/Diagnostic_Equipment_Cart_A01`](https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/SimReady/Hospital/Advanced_Medical_Systems/Diagnostic_Equipment_Cart_A01/) |
+| Air compressor, 2 | Factory | NVIDIA SimReady | [`airSystem_compressor_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/airSystem_compressor_a01) |
+| Floor squeegee | Cleaning | NVIDIA SimReady | [`cleaning_squeegee_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/cleaning_squeegee_a01) |
+| Pedestal shop fan | Factory | NVIDIA SimReady | [`climate_shopFan_pedestal_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/climate_shopFan_pedestal_a01) |
+| Barcode label printer | Electronics | NVIDIA SimReady | [`computer_printer_barcode_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/computer_printer_barcode_a01) |
+| Barcode scanner, 2 | Electronics | NVIDIA SimReady | [`computer_scanner_barcode_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/computer_scanner_barcode_a01) |
+| Wheelbarrow, 3 | Outdoor | NVIDIA SimReady | [`construction_wheelbarrow_metal_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/construction_wheelbarrow_metal_a01) |
+| Recycling bin, green | Cleaning | NVIDIA SimReady | [`container_recycle_green_a03`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/container_recycle_green_a03) |
+| Crate, grey | Bins & Trays | NVIDIA SimReady | [`crate_gray_a14`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/crate_gray_a14) |
+| Crate, green, 2 | Bins & Trays | NVIDIA SimReady | [`crate_green_a20`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/crate_green_a20) |
+| Plywood crate | Bins & Trays | NVIDIA SimReady | [`crate_plywood_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/crate_plywood_b01) |
+| Crate, red | Bins & Trays | NVIDIA SimReady | [`crate_red_a19`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/crate_red_a19) |
+| Crate, white | Bins & Trays | NVIDIA SimReady | [`crate_white_a20`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/crate_white_a20) |
+| Crate, yellow, 2 | Bins & Trays | NVIDIA SimReady | [`crate_yellow_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/crate_yellow_a01) |
+| Security camera | Electronics | NVIDIA SimReady (Isaac Sim 6.0 content) | [`Hospital/Security/Detector_Camera_A01`](https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/SimReady/Hospital/Security/Detector_Camera_A01/) |
+| Wall display panel | Electronics | NVIDIA SimReady | [`digitalSystem_displayPanel_wall_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/digitalSystem_displayPanel_wall_a01) |
+| Drainage bag | Lab & Medical | NVIDIA SimReady (Isaac Sim 6.0 content) | [`Hospital/Medical_Devices/Drainage_A01`](https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/SimReady/Hospital/Medical_Devices/Drainage_A01/) |
+| Plastic drum, natural | Factory | NVIDIA SimReady | [`drum_plastic_natural_a03`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/drum_plastic_natural_a03) |
+| Mobile scissor lift table | Factory | NVIDIA SimReady | [`equipment_liftTable_scissorMobile_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/equipment_liftTable_scissorMobile_a01) |
+| Robot charging dock | Factory | NVIDIA SimReady | [`equipment_robot_charger_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/equipment_robot_charger_a01) |
+| Granny Smith apple | Kitchen | NVIDIA SimReady | [`food_produce_apple_grannySmith_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_apple_grannySmith_a01) |
+| Red Delicious apple | Kitchen | NVIDIA SimReady | [`food_produce_apple_redDelicous_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_apple_redDelicous_a01) |
+| Bell pepper, 3 | Kitchen | NVIDIA SimReady | [`food_produce_bellPepper_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_bellPepper_b01) |
+| Bell pepper, 4 | Kitchen | NVIDIA SimReady | [`food_produce_bellPepper_c01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_bellPepper_c01) |
+| Bell pepper, 5 | Kitchen | NVIDIA SimReady | [`food_produce_bellPepper_d01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_bellPepper_d01) |
+| Bitter melon | Kitchen | NVIDIA SimReady | [`food_produce_bitterMelon_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_bitterMelon_a01) |
+| Bok choy, 2 | Kitchen | NVIDIA SimReady | [`food_produce_bocChoy_a02`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_bocChoy_a02) |
+| Bok choy, 3 | Kitchen | NVIDIA SimReady | [`food_produce_bocChoy_a03`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_bocChoy_a03) |
+| Carrot, 2 | Kitchen | NVIDIA SimReady | [`food_produce_carrot_f01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_carrot_f01) |
+| Corn cob | Kitchen | NVIDIA SimReady | [`food_produce_cornCob_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_cornCob_a01) |
+| Cucumber, 3 | Kitchen | NVIDIA SimReady | [`food_produce_cucumber_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_cucumber_b01) |
+| Eggplant, 4 | Kitchen | NVIDIA SimReady | [`food_produce_eggplant_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_eggplant_b01) |
+| Carrot with tops | Kitchen | NVIDIA SimReady | [`food_produce_freshCarrot_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_freshCarrot_a01) |
+| Garlic bulb | Kitchen | NVIDIA SimReady | [`food_produce_garlic_bulb_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_garlic_bulb_a01) |
+| Kiwi | Kitchen | NVIDIA SimReady | [`food_produce_kiwi_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_kiwi_a01) |
+| Lime, 2 | Kitchen | NVIDIA SimReady | [`food_produce_lime_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_lime_a01) |
+| Mango | Kitchen | NVIDIA SimReady | [`food_produce_mango_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_mango_a01) |
+| Mushroom, 4 | Kitchen | NVIDIA SimReady | [`food_produce_mushroom_c01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_mushroom_c01) |
+| Mushroom, 5 | Kitchen | NVIDIA SimReady | [`food_produce_mushroom_d01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_mushroom_d01) |
+| Onion, 2 | Kitchen | NVIDIA SimReady | [`food_produce_onion_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_onion_a01) |
+| Peach | Kitchen | NVIDIA SimReady | [`food_produce_peach_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_peach_a01) |
+| Pear, 2 | Kitchen | NVIDIA SimReady | [`food_produce_pear_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_pear_a01) |
+| Potato, 2 | Kitchen | NVIDIA SimReady | [`food_produce_potato_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_potato_a01) |
+| Squash | Kitchen | NVIDIA SimReady | [`food_produce_squash_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_squash_a01) |
+| Sweet potato | Kitchen | NVIDIA SimReady | [`food_produce_sweetPotato_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_sweetPotato_a01) |
+| Tangerine | Kitchen | NVIDIA SimReady | [`food_produce_tangerine_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_tangerine_a01) |
+| Tomato, 3 | Kitchen | NVIDIA SimReady | [`food_produce_tomato_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_tomato_b01) |
+| Tomato, 4 | Kitchen | NVIDIA SimReady | [`food_produce_tomato_e01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/food_produce_tomato_e01) |
+| HVAC vent, centre | Factory | NVIDIA SimReady | [`hvac_vent_system_center_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/hvac_vent_system_center_a01) |
+| HVAC vent, straight | Factory | NVIDIA SimReady | [`hvac_vent_system_straight_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/hvac_vent_system_straight_a01) |
+| IBC tank heater | Factory | NVIDIA SimReady | [`ibcTank_heater_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/ibcTank_heater_a01) |
+| UV-C disinfection robot | Lab & Medical | NVIDIA SimReady (Isaac Sim 6.0 content) | [`Hospital/Robotic_Systems/UVC_A01_02`](https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/SimReady/Hospital/Robotic_Systems/UVC_A01_02/) |
+| LED ceiling panel | Office | NVIDIA SimReady | [`lighting_overheadLed_lightPanel_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/lighting_overheadLed_lightPanel_a01) |
+| LED ceiling frame light | Office | NVIDIA SimReady | [`lighting_overheadLed_rectangularFrame_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/lighting_overheadLed_rectangularFrame_a01) |
+| Bench LED strip light | Lab equipment | NVIDIA SimReady | [`lighting_taskLight_linearStripBench_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/lighting_taskLight_linearStripBench_a01) |
+| Suspended bench light | Lab equipment | NVIDIA SimReady | [`lighting_taskLight_suspendedLinearBench_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/lighting_taskLight_suspendedLinearBench_a01) |
+| Plastic basket, 2 | Bins & Trays | NVIDIA SimReady | [`misc_basket_plastic_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/misc_basket_plastic_a01) |
+| Plastic pail, green | Cleaning | NVIDIA SimReady | [`pail_plastic_green_a02`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/pail_plastic_green_a02) |
+| Low-profile pallet jack | Factory | NVIDIA SimReady | [`palletJack_lowProfile_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/palletJack_lowProfile_a01) |
+| Block pallet | Factory | NVIDIA SimReady | [`pallet_block_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/pallet_block_a01) |
+| Hygienic plastic pallet | Factory | NVIDIA SimReady | [`pallet_hygiene_a03`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/pallet_hygiene_a03) |
+| Rackable pallet, blue | Factory | NVIDIA SimReady | [`pallet_rackable_blue_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/pallet_rackable_blue_a01) |
+| Plastic pipe, black | Factory | NVIDIA SimReady | [`pipe_plastic_black_b06`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/pipe_plastic_black_b06) |
+| Storage rack, 2 | Factory | NVIDIA SimReady | [`rack_f10`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/rack_f10) |
+| Guard rail | Factory | NVIDIA SimReady | [`rail_guard_a09`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/rail_guard_a09) |
+| Small robot (prop) | Toys & Basics | NVIDIA SimReady | [`robotics_small_bot_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/robotics_small_bot_a01) |
+| Safety information board | Factory | NVIDIA SimReady | [`safetyBoard_hseInformation_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/safetyBoard_hseInformation_a01) |
+| Heavy-duty steel shelf | Factory | NVIDIA SimReady | [`shelve_steel_heavyDuty_a06`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/shelve_steel_heavyDuty_a06) |
+| Movable floor sign | Cleaning | NVIDIA SimReady | [`sign_floor_movable_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/sign_floor_movable_a01) |
+| Warning sign | Factory | NVIDIA SimReady | [`sign_warning_a04`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/sign_warning_a04) |
+| Wet floor sign, 2 | Cleaning | NVIDIA SimReady | [`sign_wetFloor_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/sign_wetFloor_a01) |
+| Hanging fruit basket | Kitchen | NVIDIA SimReady | [`storage_basket_fruitHanger_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/storage_basket_fruitHanger_a01) |
+| Storage box, 2 | Bins & Trays | NVIDIA SimReady | [`storage_box_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/storage_box_a01) |
+| Basic shelf | Furniture | NVIDIA SimReady | [`storage_shelf_basic_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/storage_shelf_basic_a01) |
+| Heavy-duty packing table, 2 | Furniture | NVIDIA SimReady | [`table_packing_heavyduty_c02`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/table_packing_heavyduty_c02) |
+| Forklift, red | Factory | NVIDIA SimReady | [`vehicle_forklift_red_b01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/vehicle_forklift_red_b01) |
+| Wheeled trash bin | Cleaning | NVIDIA SimReady | [`wasteManagement_trashBin_wheeled_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/wasteManagement_trashBin_wheeled_a01) |
+| Recycling container | Cleaning | NVIDIA SimReady | [`waste_recycling_container_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/waste_recycling_container_a01) |
+| Water cooler | Office | NVIDIA SimReady | [`water_cooler_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/water_cooler_a01) |
+| Service schedule board | Garage | NVIDIA SimReady | [`workshopSystem_scheduleBoard_service_a01`](https://huggingface.co/datasets/nvidia/simready-assets/tree/main/workshopSystem_scheduleBoard_service_a01) |
+| Crop care bench | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_care_bench`](https://github.com/davidfromkansas/robofarmsim) |
+| Cold dock table | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_cold_dock_table`](https://github.com/davidfromkansas/robofarmsim) |
+| Crate pickup table | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_crate_pickup_table`](https://github.com/davidfromkansas/robofarmsim) |
+| Harvest bench | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_harvest_bench`](https://github.com/davidfromkansas/robofarmsim) |
+| Small tray stand | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_nft_spent_stand`](https://github.com/davidfromkansas/robofarmsim) |
+| Hydroponic (NFT) table | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_nft_table`](https://github.com/davidfromkansas/robofarmsim) |
+| Long packing bench | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_packing_bench`](https://github.com/davidfromkansas/robofarmsim) |
+| Propagation bench | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_prop_bench`](https://github.com/davidfromkansas/robofarmsim) |
+| Tray return stand | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_prop_return_stand`](https://github.com/davidfromkansas/robofarmsim) |
+| Wash infeed bench | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_wash_infeed_bench`](https://github.com/davidfromkansas/robofarmsim) |
+| Wash outfeed stand | Furniture | RoboFarmSim (David Lietjauw), built in-house | [`core_bench_wash_outfeed_stand`](https://github.com/davidfromkansas/robofarmsim) |
+| Reject bin | Bins & Trays | RoboFarmSim (David Lietjauw), built in-house | [`core_bin_12x11`](https://github.com/davidfromkansas/robofarmsim) |
+| Waste chute bin | Bins & Trays | RoboFarmSim (David Lietjauw), built in-house | [`core_bin_12x12`](https://github.com/davidfromkansas/robofarmsim) |
+| Compost bin, open | Bins & Trays | RoboFarmSim (David Lietjauw), built in-house | [`core_bin_16x14`](https://github.com/davidfromkansas/robofarmsim) |
+| Harvest belt conveyor | Factory | RoboFarmSim (David Lietjauw), built in-house | [`core_conv_harvest_belt`](https://github.com/davidfromkansas/robofarmsim) |
+| Transfer belt conveyor | Factory | RoboFarmSim (David Lietjauw), built in-house | [`core_conv_transfer_belt`](https://github.com/davidfromkansas/robofarmsim) |
+| Wash belt conveyor | Factory | RoboFarmSim (David Lietjauw), built in-house | [`core_conv_wash_belt`](https://github.com/davidfromkansas/robofarmsim) |
+| Tomato (RoboFarmSim) | Kitchen | RoboFarmSim (David Lietjauw), built in-house | [`tomato_body`](https://github.com/davidfromkansas/robofarmsim) |
+| Strawberry (RoboFarmSim) | Kitchen | RoboFarmSim (David Lietjauw), built in-house | [`strawberry_body`](https://github.com/davidfromkansas/robofarmsim) |
+| Butterhead lettuce | Kitchen | RoboFarmSim (David Lietjauw), built in-house | [`lettuce_rosette`](https://github.com/davidfromkansas/robofarmsim) |
+| Red leaf lettuce | Kitchen | RoboFarmSim (David Lietjauw), built in-house | [`lettuce_rosette`](https://github.com/davidfromkansas/robofarmsim) |
+| Avocado half (scan) | Kitchen | Avocado by Microsoft, glTF Sample Assets (CC0), via RoboFarmSim | [`scan_avocado`](https://github.com/davidfromkansas/robofarmsim) |
+| Vine trellis frame | Outdoor | RoboFarmSim (David Lietjauw), built in-house | [`core_trellis_care`](https://github.com/davidfromkansas/robofarmsim) |
+| Vine trellis frame, 2 | Outdoor | RoboFarmSim (David Lietjauw), built in-house | [`core_trellis_harvest`](https://github.com/davidfromkansas/robofarmsim) |
+| Vented harvest crate | Bins & Trays | RoboFarmSim (David Lietjauw), built in-house | [`fleet_crate`](https://github.com/davidfromkansas/robofarmsim) |
+| Propagation tray | Bins & Trays | RoboFarmSim (David Lietjauw), built in-house | [`hollow_tray`](https://github.com/davidfromkansas/robofarmsim) |
+| Rockwool seed plug | Outdoor | RoboFarmSim (David Lietjauw), built in-house | [`seed_plug`](https://github.com/davidfromkansas/robofarmsim) |
+| Produce clamshell (PET) | Kitchen | RoboFarmSim (David Lietjauw), built in-house | [`hinged_clamshell`](https://github.com/davidfromkansas/robofarmsim) |
 | 11pro SL TRX FG | Scanned Objects | Google Scanned Objects (CC BY 4.0), MuJoCo model by Kevin Zakka (MIT) | [`11pro_SL_TRX_FG`](https://github.com/kevinzakka/mujoco_scanned_objects/tree/main/models/11pro_SL_TRX_FG) |
 | 2 of Jenga Classic Game | Scanned Objects | Google Scanned Objects (CC BY 4.0), MuJoCo model by Kevin Zakka (MIT) | [`2_of_Jenga_Classic_Game`](https://github.com/kevinzakka/mujoco_scanned_objects/tree/main/models/2_of_Jenga_Classic_Game) |
 | Toy 30 Construction Set | Toys & Basics | Google Scanned Objects (CC BY 4.0), MuJoCo model by Kevin Zakka (MIT) | [`30_CONSTRUCTION_SET`](https://github.com/kevinzakka/mujoco_scanned_objects/tree/main/models/30_CONSTRUCTION_SET) |
@@ -7916,3 +8072,57 @@ its authors; see `wetlabsim/assets/autobio/NOTICE.md`.
 | Yogurt 8 | RoboCasa | RoboCasa (CC BY 4.0) | `objects/objaverse/yogurt/yogurt_1` |
 | Yogurt 9 | RoboCasa | RoboCasa (CC BY 4.0) | `objects/objaverse/yogurt/yogurt_2` |
 | Yogurt 10 | RoboCasa | RoboCasa (CC BY 4.0) | `objects/objaverse/yogurt/yogurt_3` |
+| CubeSat 1U | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`CubeSat - 1 RU Generic`](https://github.com/nasa/NASA-3D-Resources) |
+| CubeSat 2U | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`CubeSat - 2 RU Generic`](https://github.com/nasa/NASA-3D-Resources) |
+| IceCube 3U CubeSat | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`CubeSat - ICECube`](https://github.com/nasa/NASA-3D-Resources) |
+| MiRaTA 3U CubeSat | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`CubeSat - MiRaTa`](https://github.com/nasa/NASA-3D-Resources) |
+| Pistol Grip Tool (EVA drill) | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Pistol Grip Tool`](https://github.com/nasa/NASA-3D-Resources) |
+| EVA ratchet wrench | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Ratchet`](https://github.com/nasa/NASA-3D-Resources) |
+| EVA wrench | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Wrench`](https://github.com/nasa/NASA-3D-Resources) |
+| EVA hammer | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Hammer`](https://github.com/nasa/NASA-3D-Resources) |
+| EVA grease gun | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Grease Gun`](https://github.com/nasa/NASA-3D-Resources) |
+| Crew lock bag | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Crew Lock Bag`](https://github.com/nasa/NASA-3D-Resources) |
+| Spacesuit helmet | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Helmet`](https://github.com/nasa/NASA-3D-Resources) |
+| Spacesuit glove | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Astronaut Glove`](https://github.com/nasa/NASA-3D-Resources) |
+| Safety tether | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Tether`](https://github.com/nasa/NASA-3D-Resources) |
+| Ingenuity helicopter | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Ingenuity Mars Helicopter`](https://github.com/nasa/NASA-3D-Resources) |
+| Astronaut in EVA suit | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Astronaut`](https://github.com/nasa/NASA-3D-Resources) |
+| Hubble Space Telescope | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Hubble Space Telescope (A)`](https://github.com/nasa/NASA-3D-Resources) |
+| Landsat 7 | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Landsat 7`](https://github.com/nasa/NASA-3D-Resources) |
+| Chandra X-ray Observatory | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Chandra X-ray Observatory`](https://github.com/nasa/NASA-3D-Resources) |
+| James Webb Space Telescope | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`James Webb Space Telescope (B)`](https://github.com/nasa/NASA-3D-Resources) |
+| Kepler space telescope | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Kepler (B)`](https://github.com/nasa/NASA-3D-Resources) |
+| Swift observatory | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Swift`](https://github.com/nasa/NASA-3D-Resources) |
+| Dawn spacecraft | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Dawn`](https://github.com/nasa/NASA-3D-Resources) |
+| Deep Space 1 | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Deep Space 1`](https://github.com/nasa/NASA-3D-Resources) |
+| Parker Solar Probe | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Parker Solar Probe`](https://github.com/nasa/NASA-3D-Resources) |
+| Voyager probe | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Voyager Probe (A)`](https://github.com/nasa/NASA-3D-Resources) |
+| Spitzer Space Telescope | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Spitzer Space Telescope`](https://github.com/nasa/NASA-3D-Resources) |
+| Gemini capsule | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Gemini`](https://github.com/nasa/NASA-3D-Resources) |
+| Apollo Lunar Module | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Apollo Lunar Module`](https://github.com/nasa/NASA-3D-Resources) |
+| Agena target vehicle | Space | NASA 3D Resources (no copyright; NASA does not endorse this project) | [`Agena Target Vehicle`](https://github.com/nasa/NASA-3D-Resources) |
+| 15 ml tube, red cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_tube_15ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 15 ml tube, green cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_tube_15ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 15 ml tube, purple cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_tube_15ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 15 ml tube, yellow cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_tube_15ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 15 ml tube, orange cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_tube_15ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 50 ml tube, red cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_tube_50ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 50 ml tube, green cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_tube_50ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 50 ml tube, purple cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_tube_50ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 50 ml tube, blue cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_tube_50ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 50 ml tube, yellow cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_tube_50ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 1.5 ml screw tube, red cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_1-5ml_screw`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 1.5 ml screw tube, green cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_1-5ml_screw`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 1.5 ml screw tube, purple cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_1-5ml_screw`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 1.5 ml screw tube, blue cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_1-5ml_screw`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| 1.5 ml screw tube, orange cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`centrifuge_1-5ml_screw`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Cryovial, 1.8 ml, red cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`cryovial_1-8ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Cryovial, 1.8 ml, green cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`cryovial_1-8ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Cryovial, 1.8 ml, purple cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`cryovial_1-8ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Cryovial, 1.8 ml, blue cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`cryovial_1-8ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Cryovial, 1.8 ml, yellow cap | Lab & Medical | AutoBio (credit in NOTICE.md) | [`cryovial_1-8ml`](../../wetlabsim/assets/autobio/NOTICE.md) |
+| Glass test tube, red cap | Glassware | Built in-house (Blender) | `test_tube_16x150` |
+| Glass test tube, green cap | Glassware | Built in-house (Blender) | `test_tube_16x150` |
+| Glass test tube, purple cap | Glassware | Built in-house (Blender) | `test_tube_16x150` |
+| Glass test tube, blue cap | Glassware | Built in-house (Blender) | `test_tube_16x150` |
+| Glass test tube, yellow cap | Glassware | Built in-house (Blender) | `test_tube_16x150` |

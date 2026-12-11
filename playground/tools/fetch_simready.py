@@ -33,6 +33,47 @@ REPOS = {"nvidia": "nvidia/simready-assets", "tripo": "VAST-AI/Tripo-Simready-As
          "atech": "atechdev/simready-assets"}                 # small electronics modules
 REPO = "https://huggingface.co/datasets/" + REPOS["nvidia"]
 
+# NVIDIA's Isaac Sim 6.0 SimReady content on its public S3 bucket: a few hospital items there aren't
+# in the Hugging Face set. Folders are paths under SimReady/ (e.g. Hospital/Room_and_Furniture/Humidifier_A01);
+# the package layout is the same, with the USD at the folder's top instead of under simready_usd/.
+ISAAC = "https://omniverse-content-production.s3-us-west-2.amazonaws.com/"
+ISAAC_PREFIX = "Assets/Isaac/6.0/Isaac/SimReady/"
+
+
+def _isaac_list(folder: str) -> list[str]:
+    import re
+    import xml.etree.ElementTree as ET
+    keys, token = [], None
+    while True:
+        q = {"list-type": "2", "prefix": ISAAC_PREFIX + folder.strip("/") + "/"}
+        if token:
+            q["continuation-token"] = token
+        with urllib.request.urlopen(ISAAC + "?" + urllib.parse.urlencode(q), timeout=60) as r:
+            root = ET.fromstring(r.read())
+        ns = re.match(r"\{.*\}", root.tag).group(0) if root.tag.startswith("{") else ""
+        keys += [c.find(ns + "Key").text for c in root.findall(ns + "Contents")]
+        t = root.find(ns + "NextContinuationToken")
+        if t is None:
+            return keys
+        token = t.text
+
+
+def _fetch_isaac(folder: str, out: pathlib.Path) -> pathlib.Path:
+    """Laid out as out/<folder>/simready_usd/... like the Hugging Face packages."""
+    base = ISAAC_PREFIX + folder.strip("/") + "/"
+    dest = out / folder
+    for key in _isaac_list(folder):
+        rel = key[len(base):]
+        if rel.startswith(("source_assets/", ".thumbs/")) and not (rel.startswith(".thumbs/256x256/") and rel.endswith(".usd.png")):
+            continue
+        target = dest / "simready_usd" / rel
+        if target.exists():
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(ISAAC + urllib.parse.quote(key), timeout=120) as r:
+            target.write_bytes(r.read())
+    return dest
+
 
 def _list(folder: str, repo: str = "nvidia") -> list[dict]:
     api = f"https://huggingface.co/api/datasets/{REPOS[repo]}/tree/main/"
@@ -58,6 +99,8 @@ def wanted(path: str, repo: str = "nvidia") -> bool:
 
 
 def fetch(folder: str, out: pathlib.Path, repo: str = "nvidia") -> pathlib.Path:
+    if repo == "isaac":
+        return _fetch_isaac(folder, out)
     dest = out / folder
     for f in _list(folder, repo):
         if f.get("type") != "file" or not wanted(f["path"], repo):

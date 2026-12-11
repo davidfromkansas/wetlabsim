@@ -762,6 +762,63 @@ PRESETS["factory"] = {
     ],
 }
 
+# A farm packhouse from RoboFarmSim (playground/farmsim_library.json): belt conveyors down the
+# middle, four packing tables with an arm each, crop benches, vine trellises and crates
+# around them.
+PRESETS["farm"] = {
+    "title": "Farm", "label": "Farm",
+    "plan": "A farm packhouse: two belt conveyors carrying tomatoes, lettuce and a seedling tray "
+            "down the middle, four packing tables with an arm each (pack a tomato, crate a lettuce, "
+            "plant a seed plug, compost the strawberries), vine trellises, a hydroponic table, a "
+            "propagation bench, a cold dock table and crates around them.",
+    "stations": [
+        {"robot": "franka", "kind": "table", "x": -1.6, "y": 1.6, "yaw": -90,
+         "task": "Put the tomato in the clamshell and close the lid."},
+        {"robot": "ur5e", "kind": "table", "x": 0.6, "y": 1.6, "yaw": -90,
+         "task": "Put the head of lettuce in the harvest crate."},
+        {"robot": "franka", "kind": "table", "x": -1.6, "y": -1.6, "yaw": 90,
+         "task": "Put the seed plug in the propagation tray."},
+        {"robot": "ur5e", "kind": "table", "x": 0.6, "y": -1.6, "yaw": 90,
+         "task": "Put both strawberries in the compost bin."},
+    ],
+    "furniture": [
+        # two short belt conveyors down the aisle (a long one's footprint would push the tables apart)
+        {"item": "fs_transfer_conveyor", "x": -1.6, "y": 0.0, "yaw": 0},
+        {"item": "fs_trellis", "x": -2.1, "y": 3.2, "yaw": 0},
+        {"item": "fs_trellis_2", "x": -0.9, "y": 3.2, "yaw": 0},
+        {"item": "fs_nft_table", "x": 0.8, "y": 3.3, "yaw": 0},
+        {"item": "fs_prop_bench", "x": 2.9, "y": 1.6, "yaw": 90},
+        {"item": "fs_cold_dock_table", "x": 2.9, "y": -1.6, "yaw": 90},
+        {"item": "nv_crate_green_a01", "x": -3.5, "y": 1.4, "yaw": 90},
+        {"item": "nv_crate_orange_a19", "x": -3.5, "y": 0.0, "yaw": 90},
+        {"item": "nv_drum_plastic_blue_a01", "x": -3.5, "y": -1.4, "yaw": 0},
+        {"item": "nv_ibctank_a02", "x": -3.3, "y": -3.2, "yaw": 0},
+        {"item": "fs_wash_conveyor", "x": 0.6, "y": 0.0, "yaw": 0},
+    ],
+    "objects": [
+        # riding the conveyor (furniture 0: its long side is its x)
+        {"item": "fs_tomato", "on": "furniture", "furniture": 0, "dx": -0.3, "dy": 0.0, "yaw": 0},
+        {"item": "fs_tomato", "on": "furniture", "furniture": 0, "dx": -0.1, "dy": 0.05, "yaw": 0},
+        {"item": "fs_lettuce_red", "on": "furniture", "furniture": 0, "dx": 0.25, "dy": 0.0, "yaw": 0},
+        {"item": "fs_lettuce", "on": "furniture", "furniture": 10, "dx": -0.2, "dy": 0.0, "yaw": 0},
+        {"item": "fs_grow_tray", "on": "furniture", "furniture": 10, "dx": 0.2, "dy": 0.0, "yaw": 0},
+        # waiting on the benches
+        {"item": "fs_harvest_crate", "on": "furniture", "furniture": 4, "dx": 0.0, "dy": 0.3, "yaw": 0},
+        {"item": "fs_harvest_crate", "on": "furniture", "furniture": 5, "dx": 0.0, "dy": -0.3, "yaw": 0},
+        {"item": "fs_grow_tray", "on": "furniture", "furniture": 4, "dx": 0.0, "dy": -0.3, "yaw": 0},
+        # the robots' tables
+        {"item": "fs_clamshell", "on": "station", "station": 0, "x": 0.0, "y": 0.15, "yaw": 0},
+        {"item": "fs_tomato", "on": "station", "station": 0, "x": 0.05, "y": -0.2, "yaw": 0},
+        {"item": "fs_harvest_crate", "on": "station", "station": 1, "x": 0.05, "y": 0.28, "yaw": 90},
+        {"item": "fs_lettuce", "on": "station", "station": 1, "x": 0.0, "y": -0.25, "yaw": 0},
+        {"item": "fs_grow_tray", "on": "station", "station": 2, "x": 0.0, "y": 0.2, "yaw": 0},
+        {"item": "fs_seed_plug", "on": "station", "station": 2, "x": 0.0, "y": -0.2, "yaw": 0},
+        {"item": "fs_compost_bin", "on": "station", "station": 3, "x": 0.0, "y": 0.2, "yaw": 0},
+        {"item": "fs_strawberry", "on": "station", "station": 3, "x": 0.0, "y": -0.15, "yaw": 0},
+        {"item": "fs_strawberry", "on": "station", "station": 3, "x": 0.08, "y": -0.28, "yaw": 0},
+    ],
+}
+
 PRESETS["car"] = {
     "title": "Car assembly", "label": "Car assembly",
     "plan": "A car assembly bay: a car body in the middle with a big Comau arm that lifts the hood and "

@@ -76,7 +76,7 @@ body.sgOpen .emptyfloor,body.sgPanel .emptyfloor{display:none!important}
 #sgCard .it svg{flex:none;color:#9CA3AF}
 #sgCard .it:hover,#sgCard .it.on{background:rgba(17,24,39,.06)}
 #sgCard .it mark{background:#DBEAFE;color:inherit;border-radius:3px;font-weight:600}
-#sgCard .st4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:2px 10px 8px}
+#sgCard .st4{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:2px 10px 8px}
 #sgCard .s4{border-radius:10px;border:0;padding:0;background:#fff;box-shadow:0 0 0 1px #E5E7EB;overflow:hidden;font:600 12.5px Inter,sans-serif;color:#111827;cursor:pointer;text-align:left;transition:box-shadow 140ms,opacity 140ms,transform 120ms ease-out}
 #sgCard .s4:hover{box-shadow:0 0 0 1px #9CA3AF}
 #sgCard .s4:active{transform:scale(.98)}
@@ -211,6 +211,7 @@ const PRESETS = [
   {k: 'wetlab', name: 'Wet lab', sub: 'Load a centrifuge', img: '/pg/static/scene_wetlab.jpg', words: 'wet lab laboratory bench centrifuge pipette tube tubes biology bio sample plate reader fume hood incubator'},
   {k: 'factory', name: 'Factory', sub: 'Sort parts', img: '/pg/static/scene_factory.jpg', words: 'factory assembly line conveyor parts sort sorting warehouse boxes totes pallet forklift gearbox'},
   {k: 'car', name: 'Car assembly', sub: 'Fit a wheel', img: '/pg/static/scene_car.jpg', words: 'car assembly automotive wheel hood vehicle auto engine brake garage'},
+  {k: 'farm', name: 'Farm', sub: 'Pack the harvest', img: '/pg/static/scene_farm.jpg', words: 'farm farming harvest produce vegetable vegetables fruit tomato tomatoes lettuce strawberry strawberries greenhouse packhouse crop crops agriculture plant planting seed seedling hydroponic compost'},
   {k: 'space', name: 'Space', sub: 'Three arms in orbit', img: '/pg/static/scene_space.jpg', words: 'space orbit orbital outer zero gravity weightless satellite cubesat astronaut nasa hubble station iss rocket'},
 ];
 const LABS = [

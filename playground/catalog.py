@@ -488,6 +488,16 @@ EXTRA = json.loads((pathlib.Path(__file__).parent / "extra_library.json").read_t
 ITEMS += [(u["id"], u["tab"], u["label"], (u["source"] + ":" if u["source"] != "nvidia" else "") + u["folder"],
            True, u["fixed"]) for u in EXTRA if not u.get("skip")]
 
+# Objects from David's RoboFarmSim project (github.com/davidfromkansas/robofarmsim), listed in
+# farmsim_library.json: the NVIDIA SimReady items it uses that the library didn't have (built from
+# NVIDIA's own packages, so they keep NVIDIA's joints, weights and friction; "isaac" ones come from
+# NVIDIA's Isaac Sim content on S3), plus RoboFarmSim's own models ("farmsim", tools/build_farmsim.py).
+# Items that failed to build or a test (tools/check_farmsim.py) are left out there.
+FARMSIM_FILE = pathlib.Path(__file__).parent / "farmsim_library.json"
+FARMSIM = json.loads(FARMSIM_FILE.read_text())
+ITEMS += [(u["id"], u["tab"], u["label"], (u["source"] + ":" if u["source"] != "nvidia" else "") + u["folder"],
+           u.get("hollow", True), u["fixed"]) for u in FARMSIM if not u.get("skip")]
+
 # Ready-made MuJoCo objects, each kept as its source made it (tools/build_mjcf_sets.py), listed in
 # mjcf_library.json: Google Scanned Objects as MuJoCo models (Kevin Zakka's mujoco_scanned_objects,
 # 1,030 scans) and RoboCasa's kitchen objects as RoboCasa loads them. Items that failed to build or
@@ -539,7 +549,10 @@ WORKTOP["roller_conveyor"] = 0.768
 # Conveyors that run while physics is on (playground/conveyor.py): item -> the speed it starts at
 # (m/s) until the user sets another on its object card. The roller conveyor starts stopped, so
 # scenes built before it could run (the Factory) stay as they were.
-CONVEYORS = {"scan_conveyor": 0.2, "roller_conveyor": 0.0}
+CONVEYORS = {"scan_conveyor": 0.2, "roller_conveyor": 0.0,
+             # RoboFarmSim's belt conveyors (tools/farmsim_own.py) and NVIDIA's long belt conveyor
+             "fs_harvest_conveyor": 0.0, "fs_transfer_conveyor": 0.0, "fs_wash_conveyor": 0.0,
+             "nv_conveyor_belt_a08": 0.0}
 CONVEYOR_MAX_SPEED = 1.0
 # Items whose colliders are read one per material (tools/convert_simready.read): the belt's
 # rubber is its own shape, apart from the steel frame around it.
@@ -642,12 +655,16 @@ RECOLOR = {"rack_compact_blue": [0.16, 0.45, 0.85, 1], "rack_compact_pink": [0.9
            "rack_compact_green": [0.3, 0.75, 0.4, 1]}
 
 # Racks: their holes need finer convex pieces to stay open (tools/convert_simready.FINE)
-FINE_PIECES = {"rack_two_tier", "rack_compact", "rack_wire", *RECOLOR}
+FINE_PIECES = {"rack_two_tier", "rack_compact", "rack_wire", *RECOLOR,
+               # RoboFarmSim items whose moving parts the coarse pieces jammed (farmsim_library.json "fine")
+               *(u["id"] for u in FARMSIM if u.get("fine"))}
 # Loose parts that sit fitted inside another part of their item, and don't collide with it (nor
 # do the parts on their joints): item -> {part: the part it sits in}. The kitchenette's mini
 # fridge stands in its housing's recess; our convex pieces of the housing are coarser than its
 # shape and fill the recess (finer ones cost a lot of speed and still overlap the fridge by 2 cm).
-FITTED_PARTS = {"kitchenette": {"refrigeratorBody_01_obj_00": "body_01_obj_00"}}
+FITTED_PARTS = {"kitchenette": {"refrigeratorBody_01_obj_00": "body_01_obj_00"},
+                # the storage box's six latches, on its lid, clip over the box's rim
+                "nv_storage_box_a01": {f"lock_0{i}_obj_00": "body_01_obj_00" for i in range(1, 7)}}
 
 # Where each item comes from, as the library's source chip names it (by its folder's prefix).
 SOURCE_NAMES = {"": "NVIDIA", "tripo": "Tripo", "quiktech": "QUIKTECH", "usdcraft": "USDCraft",
@@ -655,7 +672,8 @@ SOURCE_NAMES = {"": "NVIDIA", "tripo": "Tripo", "quiktech": "QUIKTECH", "usdcraf
                 "forgecad": "ForgeCAD", "palatial": "Palatial", "libero": "LIBERO",
                 "projectsim": "projectsim", "allsides": "Allsides", "ndotlight": "NdotLight", "mxr": "Marso",
                 "yamato": "Yamato Protec", "atech": "atech",
-                "gso": "Scanned Objects", "robocasa": "RoboCasa", "nasa3d": "NASA"}
+                "gso": "Scanned Objects", "robocasa": "RoboCasa", "nasa3d": "NASA",
+                "isaac": "NVIDIA", "farmsim": "RoboFarmSim"}
 
 
 def source(hf: str) -> str:
