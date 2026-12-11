@@ -149,7 +149,7 @@
   "folder": "tiltTruck_gray_a01",
   "label": "Tilt truck",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_crate_green_a01",
@@ -229,7 +229,7 @@
   "folder": "equipment_airDryer_a01",
   "label": "Compressed air dryer",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_pipe_plastic_gray_b06",
@@ -245,7 +245,7 @@
   "folder": "storageSystem_rack_heavyDuty_d01",
   "label": "Heavy-duty storage rack",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_refrigerator_a01",
@@ -254,7 +254,7 @@
   "folder": "refrigerator_a01",
   "label": "Refrigerator, 2",
   "tab": "Furniture",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_facilityequipment_beveragefridge_display_a01",
@@ -262,7 +262,7 @@
   "folder": "facilityEquipment_beverageFridge_display_a01",
   "label": "Glass-door drinks fridge",
   "tab": "Shops & Hotels",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_palletjack_scale_a01",
@@ -271,7 +271,7 @@
   "folder": "palletJack_scale_a01",
   "label": "Pallet jack with scale",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_vehicle_forklift_blue_a01",
@@ -280,7 +280,7 @@
   "folder": "vehicle_forklift_blue_a01",
   "label": "Forklift, blue",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_handtruck_convertible_aluminum_a02",
@@ -289,7 +289,7 @@
   "folder": "handTruck_convertible_aluminum_a02",
   "label": "Convertible hand truck",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_barrier_gate_safetydock_a02",
@@ -297,7 +297,7 @@
   "folder": "barrier_gate_safetyDock_a02",
   "label": "Dock safety gate",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_trolley_catering_a01",
@@ -305,7 +305,7 @@
   "folder": "Hospital/Room_and_Furniture/Trolley_Catering_A01",
   "label": "Catering trolley",
   "tab": "Shops & Hotels",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_wire_machineguard_a01",
@@ -313,7 +313,7 @@
   "folder": "wire_machineGuard_a01",
   "label": "Wire machine guard",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_safety_mobileshutoff_a01",
@@ -329,7 +329,7 @@
   "folder": "equipment_alarm_siren_a01",
   "label": "Alarm siren",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_robotic_system_console_b01",
@@ -338,7 +338,8 @@
   "folder": "Hospital/Robotic_Systems/Robotic_System_Console_B01",
   "label": "Surgical robot console",
   "tab": "Lab equipment",
-  "fixed": false
+  "fixed": true,
+  "skip": "moving parts don't work: 20_joint_rightoyStickBase_01_joint_00, 17_joint_rightJoyStickBaseAttachment_01_joint_00, 18_joint_rightJoyStickTop_01_joint_00"
  },
  {
   "id": "nv_digitalsystem_infokiosk_vertical_a01",
@@ -346,7 +347,7 @@
   "folder": "digitalSystem_infoKiosk_vertical_a01",
   "label": "Info kiosk",
   "tab": "Shops & Hotels",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_digitalsystem_touchterminal_standing_a01",
@@ -354,7 +355,7 @@
   "folder": "digitalSystem_touchTerminal_standing_a01",
   "label": "Standing touch terminal",
   "tab": "Shops & Hotels",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_ladder_rolling_yellow_a02",
@@ -362,7 +363,7 @@
   "folder": "ladder_rolling_yellow_a02",
   "label": "Rolling ladder",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_scaffold_rolling_steel_a01",
@@ -370,7 +371,7 @@
   "folder": "scaffold_rolling_steel_a01",
   "label": "Rolling scaffold",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_wastemanagement_recyclingbin_multistream_a01",
@@ -386,7 +387,7 @@
   "folder": "Hospital/Advanced_Medical_Systems/Diagnostic_Equipment_Cart_A01",
   "label": "Diagnostic equipment cart",
   "tab": "Lab equipment",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_airsystem_compressor_a01",
@@ -410,7 +411,7 @@
   "folder": "climate_shopFan_pedestal_a01",
   "label": "Pedestal shop fan",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_computer_printer_barcode_a01",
@@ -434,7 +435,7 @@
   "folder": "construction_wheelbarrow_metal_a01",
   "label": "Wheelbarrow, 3",
   "tab": "Outdoor",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_container_recycle_green_a03",
@@ -466,7 +467,7 @@
   "folder": "crate_plywood_b01",
   "label": "Plywood crate",
   "tab": "Bins & Trays",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_crate_red_a19",
@@ -506,7 +507,7 @@
   "folder": "digitalSystem_displayPanel_wall_a01",
   "label": "Wall display panel",
   "tab": "Electronics",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_drainage_a01",
@@ -530,7 +531,7 @@
   "folder": "equipment_liftTable_scissorMobile_a01",
   "label": "Mobile scissor lift table",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_equipment_robot_charger_a01",
@@ -538,7 +539,7 @@
   "folder": "equipment_robot_charger_a01",
   "label": "Robot charging dock",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_equipment_robot_trolley_a01",
@@ -546,7 +547,8 @@
   "folder": "equipment_robot_trolley_a01",
   "label": "Robot trolley",
   "tab": "Factory",
-  "fixed": false
+  "fixed": false,
+  "skip": "didn't convert"
  },
  {
   "id": "nv_equipment_robot_trolley_b01",
@@ -554,7 +556,8 @@
   "folder": "equipment_robot_trolley_b01",
   "label": "Robot trolley, 2",
   "tab": "Factory",
-  "fixed": false
+  "fixed": false,
+  "skip": "didn't convert"
  },
  {
   "id": "nv_equipment_robot_trolley_c01",
@@ -562,7 +565,8 @@
   "folder": "equipment_robot_trolley_c01",
   "label": "Robot trolley, 3",
   "tab": "Factory",
-  "fixed": false
+  "fixed": false,
+  "skip": "didn't convert"
  },
  {
   "id": "nv_food_produce_apple_grannysmith_a01",
@@ -794,7 +798,7 @@
   "folder": "hvac_vent_system_center_a01",
   "label": "HVAC vent, centre",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_hvac_vent_system_straight_a01",
@@ -802,7 +806,7 @@
   "folder": "hvac_vent_system_straight_a01",
   "label": "HVAC vent, straight",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_ibctank_heater_a01",
@@ -810,7 +814,7 @@
   "folder": "ibcTank_heater_a01",
   "label": "IBC tank heater",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_lamp_uvc_robot_a01",
@@ -818,7 +822,7 @@
   "folder": "Hospital/Robotic_Systems/UVC_A01_02",
   "label": "UV-C disinfection robot",
   "tab": "Lab & Medical",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_lighting_overheadled_lightpanel_a01",
@@ -826,7 +830,7 @@
   "folder": "lighting_overheadLed_lightPanel_a01",
   "label": "LED ceiling panel",
   "tab": "Office",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_lighting_overheadled_rectangularframe_a01",
@@ -834,7 +838,7 @@
   "folder": "lighting_overheadLed_rectangularFrame_a01",
   "label": "LED ceiling frame light",
   "tab": "Office",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_lighting_tasklight_linearstripbench_a01",
@@ -850,7 +854,7 @@
   "folder": "lighting_taskLight_suspendedLinearBench_a01",
   "label": "Suspended bench light",
   "tab": "Lab equipment",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_misc_basket_plastic_a01",
@@ -875,7 +879,7 @@
   "folder": "palletJack_lowProfile_a01",
   "label": "Low-profile pallet jack",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_pallet_block_a01",
@@ -883,7 +887,7 @@
   "folder": "pallet_block_a01",
   "label": "Block pallet",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_pallet_hygiene_a03",
@@ -891,7 +895,7 @@
   "folder": "pallet_hygiene_a03",
   "label": "Hygienic plastic pallet",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_pallet_rackable_blue_a01",
@@ -899,7 +903,7 @@
   "folder": "pallet_rackable_blue_a01",
   "label": "Rackable pallet, blue",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_pipe_plastic_black_b06",
@@ -907,7 +911,7 @@
   "folder": "pipe_plastic_black_b06",
   "label": "Plastic pipe, black",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_rack_f10",
@@ -915,7 +919,7 @@
   "folder": "rack_f10",
   "label": "Storage rack, 2",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_rail_guard_a09",
@@ -923,7 +927,7 @@
   "folder": "rail_guard_a09",
   "label": "Guard rail",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_robotics_small_bot_a01",
@@ -939,7 +943,7 @@
   "folder": "safetyBoard_hseInformation_a01",
   "label": "Safety information board",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_shelve_steel_heavyduty_a06",
@@ -947,7 +951,7 @@
   "folder": "shelve_steel_heavyDuty_a06",
   "label": "Heavy-duty steel shelf",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_sign_floor_movable_a01",
@@ -955,7 +959,7 @@
   "folder": "sign_floor_movable_a01",
   "label": "Movable floor sign",
   "tab": "Cleaning",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_sign_warning_a04",
@@ -963,7 +967,7 @@
   "folder": "sign_warning_a04",
   "label": "Warning sign",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_sign_wetfloor_a01",
@@ -987,7 +991,7 @@
   "folder": "storage_box_a01",
   "label": "Storage box, 2",
   "tab": "Bins & Trays",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_storage_shelf_basic_a01",
@@ -995,7 +999,7 @@
   "folder": "storage_shelf_basic_a01",
   "label": "Basic shelf",
   "tab": "Furniture",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_table_packing_heavyduty_c02",
@@ -1003,7 +1007,7 @@
   "folder": "table_packing_heavyduty_c02",
   "label": "Heavy-duty packing table, 2",
   "tab": "Furniture",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_trolley_cleaning_a01",
@@ -1011,7 +1015,8 @@
   "folder": "trolley_cleaning_a01",
   "label": "Cleaning trolley",
   "tab": "Cleaning",
-  "fixed": false
+  "fixed": true,
+  "skip": "moving parts don't work: 3_joint_sm_handle1_a01_joint_00, 4_joint_sm_handle2_a01_joint_00, 9_joint_sm_mop_mechanism_a01_joint_00"
  },
  {
   "id": "nv_vehicle_forklift_red_b01",
@@ -1019,7 +1024,7 @@
   "folder": "vehicle_forklift_red_b01",
   "label": "Forklift, red",
   "tab": "Factory",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_wastemanagement_trashbin_wheeled_a01",
@@ -1027,7 +1032,7 @@
   "folder": "wasteManagement_trashBin_wheeled_a01",
   "label": "Wheeled trash bin",
   "tab": "Cleaning",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_waste_recycling_container_a01",
@@ -1043,7 +1048,7 @@
   "folder": "water_cooler_a01",
   "label": "Water cooler",
   "tab": "Office",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "nv_workshopsystem_scheduleboard_service_a01",
@@ -1051,7 +1056,7 @@
   "folder": "workshopSystem_scheduleBoard_service_a01",
   "label": "Service schedule board",
   "tab": "Garage",
-  "fixed": false
+  "fixed": true
  },
  {
   "id": "fs_care_bench",
