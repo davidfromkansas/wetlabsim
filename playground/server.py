@@ -2088,6 +2088,18 @@ class PGHandler(Handler):
                     import gzip
                     data, hdr["Content-Encoding"] = gzip.compress(data, 4), "gzip"
                 return self._send(200, data, "application/octet-stream", hdr)
+            if p == "/pg/texs":
+                # Several textures in one answer (t=<index>.<content hash>,...): for each, its length
+                # (uint32, 0xFFFFFFFF if this world has no such texture) and its picture file. One
+                # request instead of one each: only a few go to the lab at once, so a world's
+                # thirty textures used to wait in line for seconds behind everything else.
+                want = [(int(a), b) for a, b in (t.split(".", 1) for t in (qs.get("t") or [""])[0].split(",") if "." in t)
+                        if re.match(r"^[0-9a-f]{16}$", b)][:400]
+                parts = []
+                for b in S3.tex_by_hash(self._model_for(qs), want):
+                    parts += [struct.pack("<I", 0xFFFFFFFF)] if b is None else [struct.pack("<I", len(b)), b]
+                return self._send(200, b"".join(parts), "application/octet-stream",
+                                  {"Cache-Control": "private, max-age=86400"})   # the URL names the contents
             if p.startswith("/pg/mesh/") or p.startswith("/pg/tex/"):
                 m = self._model_for(qs)
                 i = int(pathlib.Path(p).stem)
@@ -2095,10 +2107,13 @@ class PGHandler(Handler):
                     i = S3.tex_index(m, qs["h"][0], i)
                 if not 0 <= i < (m.nmesh if p.startswith("/pg/mesh/") else m.ntex):
                     return self._err("not in this world", 404)
-                data, ctype = ((S3.mesh_bin(m, i), "application/octet-stream") if p.startswith("/pg/mesh/")
-                               else (S3.tex_cached(m, i), "image/png"))
+                if p.startswith("/pg/mesh/"):
+                    data, ctype = S3.mesh_bin(m, i), "application/octet-stream"
+                else:
+                    data = S3.tex_cached(m, i)
+                    ctype = S3.img_type(data)
                 hdr = {"Cache-Control": "max-age=86400"}       # the URL carries the content's hash
-                if "gzip" in self.headers.get("Accept-Encoding", "") and ctype != "image/png":
+                if "gzip" in self.headers.get("Accept-Encoding", "") and not ctype.startswith("image/"):
                     import gzip
                     data, hdr["Content-Encoding"] = gzip.compress(data, 5), "gzip"
                 return self._send(200, data, ctype, hdr)

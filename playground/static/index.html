@@ -2986,7 +2986,22 @@ view.addEventListener('error', () => { if (window.V3) return; clearTimeout(view.
 function openStreams() {
   if (!window.V3) view.src = U('/pg/view.mjpg') + '?r=' + Date.now();
   else window.V3.setBase(`/s/${SID}`);
-  openCams();
+  // A session's world loads first, its camera pictures right after: each camera holds one of
+  // the browser's few connections to the lab (and the lab renders each picture on its CPU),
+  // which the world's shapes and textures need more. Not for long, in case the world never comes.
+  if (window.V3 && !window.V3.loaded) {
+    closeCams();
+    camsHeldUntil = Date.now() + 6000;
+    clearTimeout(openStreams.t);
+    openStreams.t = setTimeout(openCams, 6100);
+    window.V3.onLoaded = () => { camsHeldUntil = 0; clearTimeout(openStreams.t); openCams(); };
+  } else openCams();
+}
+let camsHeldUntil = 0;
+function closeCams() {
+  clearTimeout(openCams.poll);
+  $('pips').querySelectorAll('img[data-cam]').forEach(im => { im.removeAttribute('src'); });
+  $('bigCam').removeAttribute('src');
 }
 // A browser opens at most six connections to one site, and each live stream (the 3D view's poses,
 // each camera's video) holds one for as long as it plays. So a tab in the background closes its
@@ -3018,6 +3033,7 @@ function stationCams() {
 }
 function openCams() {
   if (document.hidden) return;    // opened when the tab comes back (pauseStreams)
+  if (Date.now() < camsHeldUntil) return;   // the session's world is still loading (openStreams)
   const t = Date.now(), base = stBase(), none = S.scene && S.scene.mode === 'free' && !S.scene.active;
   const cams = stationCams(), key = cams.join();
   if ($('pips').dataset.cams !== key) {

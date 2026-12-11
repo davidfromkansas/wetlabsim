@@ -5,7 +5,7 @@ scene(m)        every visible geom (MuJoCo's groups 0-2): its body, shape, size,
 mesh_bin(m, i)  one mesh as indexed triangles (positions, texture coordinates, faces).
 skin_bin(m, i)  one skin (a soft object's mesh): its rest vertices, texture coordinates and
                 faces, and the bodies that move each vertex with their weights.
-tex_png(m, i)   one 2D texture as a PNG.
+tex_img(m, i)   one 2D texture as a picture file (JPEG; PNG for a tiny one).
 poses(d, ...)   one frame of the stream: every body's position and orientation, plus the
                 view's overlay shapes (ghost, selection) and the server's camera, so glides
                 and presets reach the browser.
@@ -30,6 +30,7 @@ import numpy as np
 from PIL import Image
 
 VISIBLE_GROUPS = (0, 1, 2)       # MuJoCo's default visible geom groups
+TEX_JPEG_FROM = 128 * 128        # textures this many pixels or more go to the page as JPEGs
 TYPES = {mujoco.mjtGeom.mjGEOM_PLANE: "plane", mujoco.mjtGeom.mjGEOM_SPHERE: "sphere",
          mujoco.mjtGeom.mjGEOM_CAPSULE: "capsule", mujoco.mjtGeom.mjGEOM_ELLIPSOID: "ellipsoid",
          mujoco.mjtGeom.mjGEOM_CYLINDER: "cylinder", mujoco.mjtGeom.mjGEOM_BOX: "box",
@@ -209,13 +210,25 @@ def skin_bin(m, i: int) -> bytes:
     return out.getvalue()
 
 
-def tex_png(m, i: int) -> bytes:
+def tex_img(m, i: int) -> bytes:
+    """One texture as a picture file for the page's own 3D view: a JPEG (a tenth of a PNG's
+    size, so a world's textures arrive in a second instead of ten), or a PNG for a tiny one (a
+    few flat colours, where exact values matter and the file is small anyway). The robots'
+    cameras don't use these: MuJoCo renders them from the model's own texture data."""
     w, h, c = int(m.tex_width[i]), int(m.tex_height[i]), int(m.tex_nchannel[i])
     a = int(m.tex_adr[i])
     img = np.asarray(m.tex_data[a:a + w * h * c], np.uint8).reshape(h, w, c)
+    im = Image.fromarray(img[:, :, :3] if c >= 3 else img[:, :, 0])
     buf = io.BytesIO()
-    Image.fromarray(img[:, :, :3] if c >= 3 else img[:, :, 0]).save(buf, format="PNG", compress_level=1)
+    if w * h >= TEX_JPEG_FROM:
+        im.save(buf, format="JPEG", quality=90, subsampling=0)
+    else:
+        im.save(buf, format="PNG", compress_level=1)
     return buf.getvalue()
+
+
+def img_type(data: bytes) -> str:
+    return "image/jpeg" if data[:2] == b"\xff\xd8" else "image/png"
 
 
 def tex_hash(m, i: int) -> str:
@@ -331,7 +344,17 @@ def mesh_by_hash(m, hashes: list[str]) -> list[bytes | None]:
 
 
 def tex_cached(m, i: int) -> bytes:
-    return _TEXTURES.get(_info(m)["tex"][i], lambda: tex_png(m, i))
+    return _TEXTURES.get(_info(m)["tex"][i], lambda: tex_img(m, i))
+
+
+def tex_by_hash(m, wanted: list[tuple[int, str]]) -> list[bytes | None]:
+    """Each named texture of this model ((its index in the world that named it, content hash);
+    None for one this model doesn't have), from the lab's cache."""
+    out = []
+    for i, h in wanted:
+        j = tex_index(m, h, i)
+        out.append(tex_cached(m, j) if j >= 0 else None)
+    return out
 
 
 def tex_index(m, h: str, i: int) -> int:

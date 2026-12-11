@@ -110,7 +110,8 @@ export function start({stage, base = '', onReady}) {
   scene.add(camera);
 
   const V = {active: true, canvas, cam: {lookat: [0, 0, 0.85], distance: 2.8, azimuth: 145, elevation: -28},
-             follow: true, lastLocal: 0, version: null, loading: false, bodies: [], ready: false};
+             follow: true, lastLocal: 0, version: null, loading: false, bodies: [], ready: false,
+             loaded: false};      // this session's world is all in (shapes and textures)
   let root = new THREE.Group(); scene.add(root);
   let shapesGroup = new THREE.Group(); scene.add(shapesGroup);
   const meshCache = new Map(), texCache = new Map();
@@ -178,14 +179,51 @@ export function start({stage, base = '', onReady}) {
     return meshCache.get(hash);
   }
   // One texture per (image, repeat): a clone made before the image arrives would draw black.
+  // The pictures themselves come a world's worth per request (/pg/texs), like the meshes: asked
+  // for one by one, thirty textures waited in line for the lab's few connections for seconds.
+  const texFiles = new Map();          // content hash -> its picture (a promise of an <img>)
+  let texWanted = [];                  // [{id, hash, src, q, give, fail}] not yet asked for
+  function texFile(id, hash, src, q) {
+    if (!texFiles.has(hash)) {
+      const p = new Promise((give, fail) => { texWanted.push({id, hash, src, q, give, fail}); });
+      p.catch(() => texFiles.delete(hash));      // try again next time
+      texFiles.set(hash, p);
+      if (texWanted.length === 1) queueMicrotask(fetchTextures);
+    }
+    return texFiles.get(hash);
+  }
+  function fetchTextures() {
+    const all = texWanted; texWanted = [];
+    const groups = new Map();           // one request per world asked (a session, a drag preview)
+    for (const w of all) { const k = w.src + '|' + w.q; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(w); }
+    for (const ws of groups.values()) {
+      const per = Math.max(8, Math.ceil(ws.length / 2));
+      for (let i = 0; i < ws.length; i += per) {
+        const batch = ws.slice(i, i + per);
+        get(`${batch[0].src}/pg/texs?t=${batch.map(w => w.id + '.' + w.hash).join(',')}${batch[0].q}`, 60000)
+          .then(r => r.arrayBuffer()).then(buf => {
+            const dv = new DataView(buf);
+            let o = 0;
+            for (const w of batch) {
+              const n = dv.getUint32(o, true); o += 4;
+              if (n === 0xFFFFFFFF) { w.fail(new Error('no texture ' + w.hash)); continue; }
+              const bytes = new Uint8Array(buf, o, n); o += n;
+              const url = URL.createObjectURL(new Blob([bytes], {type: bytes[0] === 0xFF ? 'image/jpeg' : 'image/png'}));
+              const img = new Image();
+              img.onload = () => { URL.revokeObjectURL(url); w.give(img); };
+              img.onerror = () => { URL.revokeObjectURL(url); w.fail(new Error('bad texture ' + w.hash)); };
+              img.src = url;
+            }
+          }).catch(e => batch.forEach(w => w.fail(e)));
+      }
+    }
+  }
   function texture(id, hash, rx, ry, src, q = '') {
     const key = [hash, rx, ry].join(':');
     if (!texCache.has(key)) {
-      let done;
-      const ready = new Promise(r => { done = r; });
-      const t = new THREE.TextureLoader().load(`${src}/pg/tex/${id}.png?h=${hash}${q}`, () => done(), undefined,
-                                               () => { texCache.delete(key); done(); });   // try again next time
-      t.userData.ready = ready;     // its picture is in (until then it draws black)
+      const t = new THREE.Texture();
+      t.userData.ready = texFile(id, hash, src, q).then(img => { t.image = img; t.needsUpdate = true; },
+                                                        () => { texCache.delete(key); });   // try again next time
       t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = renderer.capabilities.getMaxAnisotropy();
       t.repeat.set(rx, ry);
@@ -362,16 +400,23 @@ export function start({stage, base = '', onReady}) {
         if (fresh) { install(next, sc, bodies, skins, head, lcd); showNote(true); }
         // Each shape goes in as soon as it is ready; one that fails doesn't hold up the rest.
         let failed = 0;
+        const pictures = [];      // the textures this world wears, each done when its picture is on
         await Promise.all([
           ...sc.geoms.map(g => geomObject(g, texhash, sc.meshhash, src, sc.floorfx).then(o => {
             if (!o) return;
+            if (o.material.map) pictures.push(o.material.map.userData.ready);
             bodies[g.body].add(o);
             if (lcdAt.has(g)) { lcd[lcdAt.get(g)] = o; V.lcdBits = ''; }
           }, () => { failed++; })),
           ...(sc.skins || []).map(sk => skinObject(sk, sc.version, src, texhash).then(s => { next.add(s.obj); skins.push(s); }, () => { failed++; }))]);
         if (g0 !== gen) { if (!fresh) dispose(next); continue; }
         if (!fresh) install(next, sc, bodies, skins, head, lcd);
+        // A session just opened counts as loaded once its textures are on too (not for long: a
+        // picture that never comes mustn't leave the note up).
+        else await Promise.race([Promise.all(pictures), pause(6000)]);
+        if (g0 !== gen) continue;
         showNote(false); freeRetired();
+        if (!V.loaded) { V.loaded = true; if (V.onLoaded) V.onLoaded(src); }
         if (failed) {       // a few shapes didn't come: build the world again shortly (all at once)
           console.warn(`3D view: ${failed} shapes failed to load; trying again`);
           if (tries < 5) { await pause(1500); if (g0 === gen) continue; }
@@ -950,7 +995,7 @@ export function start({stage, base = '', onReady}) {
   // Another session: its own world (scene, meshes, textures and pose stream), drawn at once.
   V.setBase = (b) => {
     if (b === base) return;
-    base = b; gen++; V.version = null; V.follow = true; V.lastLocal = 0; V.camGen = null; given = null; holdUntil = 0;
+    base = b; gen++; V.version = null; V.loaded = false; V.follow = true; V.lastLocal = 0; V.camGen = null; given = null; holdUntil = 0;
     // The old session's world leaves the screen at once; the new one fills in as it loads.
     scene.remove(root); retired.push(root); root = new THREE.Group(); scene.add(root); V.bodies = []; V.skins = [];
     showNote(true);
