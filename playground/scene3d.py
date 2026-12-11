@@ -5,7 +5,7 @@ scene(m)        every visible geom (MuJoCo's groups 0-2): its body, shape, size,
 mesh_bin(m, i)  one mesh as indexed triangles (positions, texture coordinates, faces).
 skin_bin(m, i)  one skin (a soft object's mesh): its rest vertices, texture coordinates and
                 faces, and the bodies that move each vertex with their weights.
-tex_png(m, i)   one 2D texture as a PNG.
+tex_img(m, i)   one 2D texture as a picture file (JPEG; PNG for a tiny one).
 poses(d, ...)   one frame of the stream: every body's position and orientation, plus the
                 view's overlay shapes (ghost, selection) and the server's camera, so glides
                 and presets reach the browser.
@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import base64
 import collections
+import concurrent.futures
+import gzip
 import hashlib
 import io
 import json
@@ -30,6 +32,7 @@ import numpy as np
 from PIL import Image
 
 VISIBLE_GROUPS = (0, 1, 2)       # MuJoCo's default visible geom groups
+TEX_JPEG_FROM = 128 * 128        # textures this many pixels or more go to the page as JPEGs
 TYPES = {mujoco.mjtGeom.mjGEOM_PLANE: "plane", mujoco.mjtGeom.mjGEOM_SPHERE: "sphere",
          mujoco.mjtGeom.mjGEOM_CAPSULE: "capsule", mujoco.mjtGeom.mjGEOM_ELLIPSOID: "ellipsoid",
          mujoco.mjtGeom.mjGEOM_CYLINDER: "cylinder", mujoco.mjtGeom.mjGEOM_BOX: "box",
@@ -157,7 +160,20 @@ def mesh_bin(m, i: int) -> bytes:
     if has_uv:
         tc = m.mesh_texcoord[ta:ta + tn]
         cols.append(m.mesh_facetexcoord[fa:fa + nf].astype(np.int64).ravel())
-    uniq, inv = np.unique(np.stack(cols, 1), axis=0, return_inverse=True)
+    # The distinct (position, normal, texcoord) triples, in order: found as one number per corner
+    # (several times quicker than comparing rows).
+    spans = [nv + 1, nn + 1, tn + 1][:len(cols)]
+    if float(np.prod(spans, dtype=np.float64)) < 2 ** 62:
+        key = cols[0].copy()
+        for c, n in zip(cols[1:], spans[1:]):
+            key = key * n + c
+        key, inv = np.unique(key, return_inverse=True)
+        uniq = np.empty((len(key), len(cols)), np.int64)
+        for j in range(len(cols) - 1, 0, -1):
+            key, uniq[:, j] = np.divmod(key, spans[j])
+        uniq[:, 0] = key
+    else:
+        uniq, inv = np.unique(np.stack(cols, 1), axis=0, return_inverse=True)
     out = io.BytesIO()
     out.write(struct.pack("<III", len(uniq), nf, 1 if has_uv or cube else 0))
     out.write(np.asarray(vert[uniq[:, 0]], "<f4").tobytes())
@@ -209,13 +225,25 @@ def skin_bin(m, i: int) -> bytes:
     return out.getvalue()
 
 
-def tex_png(m, i: int) -> bytes:
+def tex_img(m, i: int) -> bytes:
+    """One texture as a picture file for the page's own 3D view: a JPEG (a tenth of a PNG's
+    size, so a world's textures arrive in a second instead of ten), or a PNG for a tiny one (a
+    few flat colours, where exact values matter and the file is small anyway). The robots'
+    cameras don't use these: MuJoCo renders them from the model's own texture data."""
     w, h, c = int(m.tex_width[i]), int(m.tex_height[i]), int(m.tex_nchannel[i])
     a = int(m.tex_adr[i])
     img = np.asarray(m.tex_data[a:a + w * h * c], np.uint8).reshape(h, w, c)
+    im = Image.fromarray(img[:, :, :3] if c >= 3 else img[:, :, 0])
     buf = io.BytesIO()
-    Image.fromarray(img[:, :, :3] if c >= 3 else img[:, :, 0]).save(buf, format="PNG", compress_level=1)
+    if w * h >= TEX_JPEG_FROM:
+        im.save(buf, format="JPEG", quality=90, subsampling=0)
+    else:
+        im.save(buf, format="PNG", compress_level=1)
     return buf.getvalue()
+
+
+def img_type(data: bytes) -> str:
+    return "image/jpeg" if data[:2] == b"\xff\xd8" else "image/png"
 
 
 def tex_hash(m, i: int) -> str:
@@ -248,7 +276,12 @@ class _Cache:
         return data
 
 
-_MESHES, _TEXTURES = _Cache(400 << 20), _Cache(200 << 20)
+_MESHES, _TEXTURES = _Cache(150 << 20), _Cache(200 << 20)
+# Each mesh gzipped on its own, ready to send: the page asks for a world's meshes in a few
+# requests, and gzipping those (tens of MB for a kitchen) while it waited took a second or more
+# of every request. Made once per lab, ahead of time (warm), on all the lab's CPUs.
+_MESHES_GZ = _Cache(400 << 20)
+_WARM_THREADS = 4
 
 
 # Each model's content hashes, worked out once (hashing every mesh and texture of a lab full of
@@ -330,8 +363,27 @@ def mesh_by_hash(m, hashes: list[str]) -> list[bytes | None]:
     return [_MESHES.get(h, lambda i=index[h]: mesh_bin(m, i)) if h in index else None for h in hashes]
 
 
+def mesh_gz_by_hash(m, hashes: list[str]) -> list[bytes | None]:
+    """Each named mesh of this model gzipped on its own (None for a hash it doesn't have)."""
+    index = _info(m)["index"]
+
+    def one(h):
+        return _MESHES_GZ.get(h, lambda: gzip.compress(mesh_bin(m, index[h]), 4)) if h in index else None
+    return [one(h) for h in hashes]
+
+
 def tex_cached(m, i: int) -> bytes:
-    return _TEXTURES.get(_info(m)["tex"][i], lambda: tex_png(m, i))
+    return _TEXTURES.get(_info(m)["tex"][i], lambda: tex_img(m, i))
+
+
+def tex_by_hash(m, wanted: list[tuple[int, str]]) -> list[bytes | None]:
+    """Each named texture of this model ((its index in the world that named it, content hash);
+    None for one this model doesn't have), from the lab's cache."""
+    out = []
+    for i, h in wanted:
+        j = tex_index(m, h, i)
+        out.append(tex_cached(m, j) if j >= 0 else None)
+    return out
 
 
 def tex_index(m, h: str, i: int) -> int:
@@ -352,11 +404,14 @@ def skin_cached(m, i: int) -> bytes:
 
 def warm(m):
     """Get everything the page will ask for about this model ready ahead of time: its hashes,
-    and its meshes and textures (only the ones not already built for another session)."""
+    and its meshes and textures (only the ones not already built for another session). The work
+    is numpy's and zlib's, which run side by side on the lab's CPUs."""
     sc = scene(m, 0)
-    mesh_by_hash(m, list(sc["meshhash"].values()))
-    for t in sc["texhash"]:
-        tex_cached(m, int(t))
+    todo = [lambda h=h: mesh_gz_by_hash(m, [h]) for h in dict.fromkeys(sc["meshhash"].values())]
+    todo += [lambda t=t: tex_cached(m, int(t)) for t in sc["texhash"]]
+    with concurrent.futures.ThreadPoolExecutor(_WARM_THREADS, thread_name_prefix="warm-3d") as ex:
+        for f in [ex.submit(fn) for fn in todo]:
+            f.result()
     for sk in sc["skins"]:
         skin_cached(m, sk["id"])
 
